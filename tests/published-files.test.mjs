@@ -209,8 +209,26 @@ function inline(html, tag, file = 'the page') {
   return blocks.map((m) => m[2]);
 }
 
+// Each new page opens with these lines and nothing else, so its policy tag is the first thing
+// in <head> after the encoding: a browser ignores a policy tag outside <head>, and one inside a
+// comment is no tag at all (re-review, finding N2).
+const HEAD_START = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="';
+
+// The page as a browser reads it, without its comment. Each new page has exactly one comment,
+// plainly opened and closed. The checks that something must be on the page (the policy, the
+// referrer and robots tags, the script's place) read this; the checks that something must
+// not be read the page as written, comment included.
+function uncommented(html, file) {
+  assert.equal((html.match(/<!--/g) ?? []).length, 1, `${file} must have exactly one comment`);
+  assert.equal((html.match(/--!?>/g) ?? []).length, 1, `${file}: its one comment must close once`);
+  const without = html.replace(/<!--[\s\S]*?-->/, '');
+  assert.ok(without.length < html.length && !/<!--|--!?>/.test(without), `${file}: its comment isn't plainly opened and closed`);
+  return without;
+}
+
 // The page's one policy tag, exactly as written here, and its directives by name.
 function policyOf(html, file) {
+  assert.ok(html.startsWith(HEAD_START), `${file}: the policy tag must be the first thing in <head> after the encoding`);
   const tags = html.match(/<meta\b[^>]*content-security-policy[^>]*>/gi) ?? [];
   assert.equal(tags.length, 1, `${file} must have exactly one Content-Security-Policy tag`);
   const policy = /^<meta http-equiv="Content-Security-Policy" content="([^"]*)">$/.exec(tags[0])?.[1];
@@ -241,9 +259,12 @@ test('the new pages load nothing from another site and send no referrer', () => 
     assert.ok(!/\bsrcset\b/i.test(html), `${file}: no srcset`);
     assert.ok(!/http-equiv\s*=\s*["']?\s*refresh/i.test(html), `${file}: no timed redirect`);
     assert.ok(!/<(base|iframe|frame|object|embed|form|input|button|textarea|select|svg|math|video|audio|source|track|portal)\b/i.test(html), `${file}: a tag that loads, frames or asks for something`);
-    assert.ok(!/\s(style|on[a-z]+)\s*=/i.test(html.replace(/<(script|style)>[\s\S]*?<\/\1>/g, '')), `${file}: a style or a script written on a tag`);
+    assert.ok(!/[\s\/"'](style|on[a-z]+)\s*=/i.test(html.replace(/<(script|style)>[\s\S]*?<\/\1>/g, '')), `${file}: a style or a script written on a tag`);
     assert.ok(!/@import|url\(/i.test(inline(html, 'style', file).join('')), `${file}: its style loads something`);
-    assert.match(html, /<meta name="referrer" content="no-referrer">/);
+    // Really on the page (not in its comment), and in <head>.
+    const read = uncommented(html, file);
+    const referrer = read.indexOf('<meta name="referrer" content="no-referrer">');
+    assert.ok(referrer !== -1 && referrer < read.indexOf('</head>'), `${file}: no referrer rule in <head>`);
   }
 });
 
@@ -280,8 +301,18 @@ test('/signin never reads, checks or sends the token: its one script only clears
   // own entry (a copied, shared, synced or reopened tab); the browser's history list may still
   // hold the first address for the token's hour (cold review, finding 2).
   const html = page('signin.html');
-  assert.deepEqual(inline(html, 'script', 'signin.html'), ["if (location.hash) history.replaceState(null, '', location.pathname + location.search);"]);
-  assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
+  const script = "if (location.hash) history.replaceState(null, '', location.pathname + location.search);";
+  assert.deepEqual(inline(html, 'script', 'signin.html'), [script]);
+  // The script runs before anything else on the page is asked for: in <head>, ahead of the
+  // icon, the stylesheet and the style block, so nothing loads while the address has the token.
+  const read = uncommented(html, 'signin.html');
+  const at = read.indexOf(`<script>${script}</script>`);
+  assert.ok(at !== -1, 'the script is not on the page as written');
+  for (const later of ['<link', '<style', '</head>', '<body']) {
+    assert.ok(at < read.indexOf(later), `/signin's script must come before the first ${later}`);
+  }
+  const robots = read.indexOf('<meta name="robots" content="noindex, nofollow">');
+  assert.ok(robots !== -1 && robots < read.indexOf('</head>'), '/signin must say noindex in <head>');
 });
 
 test('/support has no script and only the reply time the pledge gives', () => {
