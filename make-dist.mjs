@@ -27,8 +27,6 @@ export const PUBLISHED = [
   // Site PR S2 (website plan 2.7, 2.8): the sign-in link's landing page, the support page,
   // the Password AutoFill and sign-in link file Apple's servers read, and the one header rule
   // that gives that file its type. Cloudflare reads _headers as settings and never serves it.
-  // GitHub Pages skips the last two (names starting with "." or "_"), so on a way back to
-  // GitHub before the move's last step only the site file is missing (website plan 5.3).
   'signin.html',
   'support.html',
   '.well-known/apple-app-site-association',
@@ -36,7 +34,6 @@ export const PUBLISHED = [
 ];
 
 // The repo's own working files: never served. A name ending in "/" is a whole folder.
-// GitHub Pages is told the same in _config.yml for as long as it is still set up.
 export const NOT_PUBLISHED = [
   'AGENTS.md',
   'CLAUDE.md',
@@ -44,8 +41,6 @@ export const NOT_PUBLISHED = [
   'build.py',
   'make-dist.mjs',
   'wrangler.jsonc',
-  'CNAME',
-  '_config.yml',
   '.gitignore',
   'content/',
   'tests/',

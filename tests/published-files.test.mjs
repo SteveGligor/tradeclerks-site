@@ -12,9 +12,6 @@ import { makeDist, NOT_PUBLISHED, PUBLISHED } from '../make-dist.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Published on purpose although GitHub's builder skips them (a name starting with "." or "_").
-const GITHUB_SKIPS_ON_PURPOSE = ['.well-known/apple-app-site-association', '_headers'];
-
 // Made on a machine, never committed (.gitignore), so never part of the repo's files.
 const LOCAL_ONLY = ['.git', 'dist', '.wrangler', 'node_modules'];
 
@@ -44,23 +41,6 @@ function repoFiles() {
     // fall through to the folder itself
   }
   return filesUnder(ROOT, LOCAL_ONLY);
-}
-
-// The names under `exclude:` in _config.yml, and only those: a list under another key
-// (an `include:` list, say) is not read as an exclude.
-function githubExcludes(config) {
-  const names = [];
-  let inExclude = false;
-  for (const raw of config.split('\n')) {
-    if (/^\s*#/.test(raw)) continue; // a comment line, wherever it sits, ends nothing
-    const line = raw.replace(/\s+#.*$/, '');
-    if (/^\S/.test(line)) inExclude = /^exclude:\s*$/.test(line);
-    else if (inExclude) {
-      const name = /^\s+-\s+(\S+)\s*$/.exec(line)?.[1];
-      if (name) names.push(name);
-    }
-  }
-  return names;
 }
 
 const notPublished = (file) =>
@@ -99,23 +79,16 @@ test('the addresses already in use are still published', () => {
   assert.ok(!PUBLISHED.some((f) => /^(connect\/google|stripe\/(return|refresh))\/index\.html$/.test(f)));
 });
 
-test('GitHub Pages leaves out the same working files, while it is still set up', () => {
-  const excluded = githubExcludes(readFileSync(join(ROOT, '_config.yml'), 'utf8'));
-  assert.ok(excluded.includes('README.md'), "couldn't read the exclude list in _config.yml");
-  for (const name of NOT_PUBLISHED) {
-    const top = name.replace(/\/$/, '');
-    // GitHub's builder skips names starting with "." or "_" by itself.
-    if (/^[._]/.test(top)) continue;
-    assert.ok(excluded.includes(top), `${top} is not published by Cloudflare but _config.yml doesn't exclude it`);
-  }
-  // Its excludes match as prefixes: none of them may swallow a published file.
-  for (const file of PUBLISHED) {
-    assert.ok(!excluded.some((name) => file.startsWith(name)), `_config.yml would exclude ${file}`);
-    // GitHub's builder skips a file or folder whose name starts with "." or "_". S2's
-    // Password AutoFill file (in .well-known/) and its header rule (_headers) are the two
-    // published on purpose that GitHub skips: Cloudflare serves the first and reads the second.
-    if (GITHUB_SKIPS_ON_PURPOSE.includes(file)) continue;
-    assert.ok(!file.split('/').some((part) => /^[._]/.test(part)), `GitHub Pages would skip ${file}`);
+test("GitHub Pages' leftovers are gone, and nothing brings them back", () => {
+  // The move's last step (website plan section 5, step 11): GitHub Pages is off and Cloudflare
+  // is the only host. CNAME told GitHub which domain to answer for, and _config.yml told its
+  // builder which working files to leave out. With neither host reading them, a copy that came
+  // back would only suggest GitHub still serves something, and a CNAME file is what GitHub Pages
+  // reads to claim the domain if Pages were ever switched on again.
+  const files = repoFiles();
+  for (const name of ['CNAME', '_config.yml']) {
+    assert.ok(!files.includes(name), `${name} is back in the repo: GitHub Pages is off (website plan, step 11)`);
+    assert.ok(!PUBLISHED.includes(name) && !NOT_PUBLISHED.includes(name), `${name} is still named in make-dist.mjs`);
   }
 });
 
@@ -125,11 +98,16 @@ test("Cloudflare's settings: plain files from dist, same addresses, a real 404, 
   assert.deepEqual(settings, {
     name: 'tradeclerks-site',
     compatibility_date: settings.compatibility_date,
-    workers_dev: true,
+    // Off since the move's last step: the default Cloudflare address was a second public copy.
+    workers_dev: false,
     preview_urls: false,
     assets: { directory: './dist', html_handling: 'auto-trailing-slash', not_found_handling: 'none' },
   });
   assert.match(settings.compatibility_date, /^\d{4}-\d{2}-\d{2}$/);
+  // The exact match above already refuses a "routes" or "route" key. Said out loud because of
+  // what one does: with it, Cloudflare's tool takes over that address's DNS record on every
+  // deploy without asking. tradeclerks.com is attached in the dashboard (wrangler.jsonc).
+  assert.ok(!('routes' in settings) && !('route' in settings), 'no address is written into wrangler.jsonc without its own HIGH-RISK review');
 });
 
 test('make-dist deletes nothing outside dist/: a folder with something in it is refused, untouched', () => {
@@ -143,10 +121,6 @@ test('make-dist deletes nothing outside dist/: a folder with something in it is 
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
-});
-
-test('the githubExcludes reader takes the exclude list and no other', () => {
-  assert.deepEqual(githubExcludes('# c\ninclude:\n  - .well-known\nexclude:\n  - a\n# at the margin\n  - b # why\n  # indented\n  - c\nother:\n  - d\n'), ['a', 'b', 'c']);
 });
 
 test('no file of redirects is published, and _headers holds one rule, for the site file only', () => {

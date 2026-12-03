@@ -46,7 +46,7 @@ Google connect.
 ## HIGH-RISK in this repo
 
 The app repo's list applies. Here that means: anything that changes who serves the site or an
-address already in use (`wrangler.jsonc`, `make-dist.mjs`, `_config.yml`, `CNAME`); `/v/`,
+address already in use (`wrangler.jsonc`, `make-dist.mjs`); `/v/`,
 `/connect/google`, `/stripe/`; the legal text (`content/`, `terms.html`, `privacy.html`);
 sign-in, sign-up and payment pages (`/signin` since S2); the Password AutoFill and sign-in link
 file (`.well-known/apple-app-site-association`) and `_headers`; any security header. Such a pull request says
@@ -60,15 +60,18 @@ findings numbered in the description with what was done about each.
   served (`NOT_PUBLISHED`). Cloudflare's build runs the test and then `node make-dist.mjs`, and
   serves `dist/` as plain files (`wrangler.jsonc`, whose first comment gives the two commands
   set in Cloudflare's dashboard). **A new file goes in one list or the other in the same pull
-  request.** If it's in neither, the test fails and so does Cloudflare's build: the page would
-  be on GitHub's copy and missing from Cloudflare's.
-- **The move's pause (2026-11-12, removed with `_config.yml` at the move's last step):** from
-  the day Steve connects this repo to Cloudflare until `tradeclerks.com` is switched over, **no
-  pull request is merged here**, so the site checked on Cloudflare is the site that's switched.
-  The one exception is a fix to the move itself, after which the whole site check is run again. A pull request may be opened and reviewed in that time; its merge step waits.
-  Ask Steve where the move stands before putting a merge on a card.
-- While GitHub Pages is still set up (until the move's last step), `_config.yml` keeps the same
-  working files out of GitHub's copy, and no pull request changes how the site is built.
+  request.** If it's in neither, the test fails and so does Cloudflare's build, and the last
+  good site stays up.
+- **Cloudflare is the only host** (since the move's last step, website plan section 5, step 11,
+  December 2026). GitHub Pages is turned off, and `CNAME` and `_config.yml`, which only GitHub
+  read, are gone; the test fails if either comes back. `tradeclerks.com` is attached to the site
+  in Cloudflare's dashboard and `www` is sent to it by a redirect rule there (Steve's, like every
+  dashboard setting); neither is written in `wrangler.jsonc`, and the test refuses a `routes` key.
+  The site's default Cloudflare address is off (`workers_dev: false` in `wrangler.jsonc`; every
+  deploy sets it to what that line says).
+- **If a merge breaks the site,** the way back is Cloudflare's own: Steve rolls the site back to
+  the version before it (Workers & Pages → the site → Deployments), then the fix is an ordinary
+  pull request. There is no second host to fall back to.
 - An address is a file: `/terms` is `terms.html`, `/v/` is `v/index.html`, and a page that must
   answer with no redirect and no trailing slash is `<name>.html`, never `<name>/index.html`.
 
@@ -81,7 +84,12 @@ findings numbered in the description with what was done about each.
 
 ## After every merge: the site check
 
-An agent checks the public site (website plan 5.1):
+An agent checks the public site (website plan 5.1). **Every page is fetched twice, with the
+check's honest `User-Agent` both times: once plainly, and once the way a browser asks, with the
+header `Accept: text/html`. Both answers must be byte for byte the reviewed file.** Cloudflare
+changes a page only for the second kind of request: on 2026-12-02 its Web Analytics script was
+found on every page, the customer's invoice page included, after every earlier check, all of
+them plain fetches, had passed.
 
 - `/`, `/terms`, `/privacy` answer 200 with the right words, and `/terms.html` reaches `/terms`;
 - `/v/` answers 200 and is byte for byte the reviewed file;
@@ -90,12 +98,22 @@ An agent checks the public site (website plan 5.1):
 - `/.well-known/apple-app-site-association` answers 200 with no redirect, as `application/json`,
   byte for byte the reviewed file, and `/_headers` answers 404 (since S2);
 - `/style.css` and `/logo.png` answer 200, unchanged, with the same content type as before;
-- no page has a script or a rewritten email address it didn't have before;
+- no page, fetched either way, has a script or a rewritten email address it didn't have before:
+  nothing from `cloudflareinsights`, no `email-protection` link, no `/cdn-cgi/` address, and no
+  `<script` the repo's file doesn't have;
+- `https://www.tradeclerks.com/<path>?<query>` and `http://tradeclerks.com/<path>?<query>` both
+  answer 301 to the same path and query on `https://tradeclerks.com` (a rule and a setting in
+  Cloudflare's dashboard, so no test here can hold them);
 - the working files (`README.md`, `AGENTS.md`, `CLAUDE.md`, `build.py`, `make-dist.mjs`,
   `wrangler.jsonc`, `content/`, `tests/`) and a made-up address answer 404.
 
-On the site's default Cloudflare address (`….workers.dev`), send an honest, descriptive
-`User-Agent` with each request: Cloudflare refuses some tools' default ones there (error 1010)
-and that can't be switched off. **That address holds the Cloudflare account's own name: never
-write it in a pull request, a commit or a file here.** What needs an emailed link (a real
-invoice or quote) or a sign-in is Steve's to check.
+The same check is run again after Steve changes a setting in Cloudflare's dashboard that can
+touch what a page holds or how it is served (anything under Speed, Security, Rules, Analytics,
+or the site's own Domains & Routes): those settings are in no file, so only the live site shows
+them. What the check finds that isn't in the repo's files is told to Steve the same day; the fix
+is his, in the dashboard.
+
+The site's default Cloudflare address (`….workers.dev`) is off since the move's last step, and
+the check includes that it no longer serves the site. **That address holds the Cloudflare
+account's own name: never write it in a pull request, a commit or a file here.** What needs an
+emailed link (a real invoice or quote) or a sign-in is Steve's to check.
