@@ -92,6 +92,20 @@ test("GitHub Pages' leftovers are gone, and nothing brings them back", () => {
   }
 });
 
+test('no published name starts with "." or "_", except the two that are meant to', () => {
+  // Cloudflare's tool reads some such names in the served folder as settings, not as files:
+  // .assetsignore silently leaves matching files out of the upload, _worker.js fails the
+  // deploy, _redirects and _headers change how addresses answer. The two below are published on
+  // purpose (site PR S2): Cloudflare serves the first and reads the second, whose one rule has
+  // its own test. (Until the move's last step this line also kept GitHub's builder, which skips
+  // such names, in step.)
+  const ON_PURPOSE = ['.well-known/apple-app-site-association', '_headers'];
+  for (const file of PUBLISHED) {
+    if (ON_PURPOSE.includes(file)) continue;
+    assert.ok(!file.split('/').some((part) => /^[._]/.test(part)), `${file}: a name starting with "." or "_" is published only after its own review`);
+  }
+});
+
 test("Cloudflare's settings: plain files from dist, same addresses, a real 404, no code of ours", () => {
   const text = readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8');
   const settings = JSON.parse(text.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n'));
@@ -108,6 +122,12 @@ test("Cloudflare's settings: plain files from dist, same addresses, a real 404, 
   // what one does: with it, Cloudflare's tool takes over that address's DNS record on every
   // deploy without asking. tradeclerks.com is attached in the dashboard (wrangler.jsonc).
   assert.ok(!('routes' in settings) && !('route' in settings), 'no address is written into wrangler.jsonc without its own HIGH-RISK review');
+  // One settings file only. Cloudflare's tool reads wrangler.json before wrangler.jsonc, and
+  // wrangler.toml when neither is there, so a second file would quietly take this one's place.
+  const files = repoFiles();
+  for (const name of ['wrangler.json', 'wrangler.toml']) {
+    assert.ok(!files.includes(name), `${name} would be read by Cloudflare's tool in place of, or beside, wrangler.jsonc`);
+  }
 });
 
 test('make-dist deletes nothing outside dist/: a folder with something in it is refused, untouched', () => {

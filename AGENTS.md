@@ -63,15 +63,21 @@ findings numbered in the description with what was done about each.
   request.** If it's in neither, the test fails and so does Cloudflare's build, and the last
   good site stays up.
 - **Cloudflare is the only host** (since the move's last step, website plan section 5, step 11,
-  December 2026). GitHub Pages is turned off, and `CNAME` and `_config.yml`, which only GitHub
-  read, are gone; the test fails if either comes back. `tradeclerks.com` is attached to the site
+  December 2026). GitHub Pages is switched off for this repo (its publishing source set to
+  "None", so no merge republishes there: `gh api repos/<owner>/<repo>/pages` answers 404), and
+  `CNAME` and `_config.yml`, which only GitHub read, are gone; the test fails if either comes
+  back. `tradeclerks.com` is attached to the site
   in Cloudflare's dashboard and `www` is sent to it by a redirect rule there (Steve's, like every
   dashboard setting); neither is written in `wrangler.jsonc`, and the test refuses a `routes` key.
   The site's default Cloudflare address is off (`workers_dev: false` in `wrangler.jsonc`; every
   deploy sets it to what that line says).
 - **If a merge breaks the site,** the way back is Cloudflare's own: Steve rolls the site back to
-  the version before it (Workers & Pages → the site → Deployments), then the fix is an ordinary
-  pull request. There is no second host to fall back to.
+  the version before it (Workers & Pages → the site → Deployments), then the fix, or a revert, is
+  an ordinary pull request. A rollback puts back the files and how their addresses answer, and
+  nothing else: no dashboard setting, no DNS record, and not this repo, whose `main` still holds
+  the bad commit. So until the fix or the revert is merged, nothing else is merged here (any
+  merge, or a retried build, would publish the bad commit again). There is no second host to
+  fall back to.
 - An address is a file: `/terms` is `terms.html`, `/v/` is `v/index.html`, and a page that must
   answer with no redirect and no trailing slash is `<name>.html`, never `<name>/index.html`.
 
@@ -85,11 +91,14 @@ findings numbered in the description with what was done about each.
 ## After every merge: the site check
 
 An agent checks the public site (website plan 5.1). **Every page is fetched twice, with the
-check's honest `User-Agent` both times: once plainly, and once the way a browser asks, with the
-header `Accept: text/html`. Both answers must be byte for byte the reviewed file.** Cloudflare
-changes a page only for the second kind of request: on 2026-12-02 its Web Analytics script was
-found on every page, the customer's invoice page included, after every earlier check, all of
-them plain fetches, had passed.
+check's honest `User-Agent` both times: once plainly, and once the way a browser asks, with a
+browser's own `Accept` line (`Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8`).
+Both answers must be byte for byte the reviewed file.** Why: on 2026-12-02 Cloudflare's Web
+Analytics script was found on every page, the customer's invoice page included, after every
+earlier check, all of them plain fetches, had passed. That day the script was added only when the
+request sent `Accept: text/html`. Cloudflare doesn't document what triggers it, and another of its
+features may key on something else, so the second fetch narrows the gap and doesn't close it:
+see the browser look below.
 
 - `/`, `/terms`, `/privacy` answer 200 with the right words, and `/terms.html` reaches `/terms`;
 - `/v/` answers 200 and is byte for byte the reviewed file;
@@ -109,11 +118,19 @@ them plain fetches, had passed.
 
 The same check is run again after Steve changes a setting in Cloudflare's dashboard that can
 touch what a page holds or how it is served (anything under Speed, Security, Rules, Analytics,
-or the site's own Domains & Routes): those settings are in no file, so only the live site shows
-them. What the check finds that isn't in the repo's files is told to Steve the same day; the fix
+the site's own Domains & Routes, or the DNS records for `tradeclerks.com` and `www`): those
+settings are in no file, so only the live site shows them. After such a change the agent also
+opens `/v/` and one other page in a real browser (the browser pane) and reads the console and
+the list of what the page loaded: nothing may come from a host the page's own file doesn't
+name. What the check finds that isn't in the repo's files is told to Steve the same day; the fix
 is his, in the dashboard.
 
-The site's default Cloudflare address (`….workers.dev`) is off since the move's last step, and
-the check includes that it no longer serves the site. **That address holds the Cloudflare
-account's own name: never write it in a pull request, a commit or a file here.** What needs an
-emailed link (a real invoice or quote) or a sign-in is Steve's to check.
+The site's default Cloudflare address (`….workers.dev`) is off since the move's last step. That
+it stays off is checked after any merge that changes `wrangler.jsonc` and after any change to
+the site's Domains & Routes, not after every merge: pass is that the address no longer answers
+200 with the home page's bytes, and the status it does answer is written down. Send the check's
+honest, descriptive `User-Agent` there: Cloudflare refuses some tools' default ones on such
+addresses (error 1010) whether the site is on or off, so a refusal of that kind proves nothing.
+**That address holds the Cloudflare account's own name: never write it in a pull request, a
+commit or a file here.** It is in no file, so Steve gives it in the chat when it's needed. What
+needs an emailed link (a real invoice or quote) or a sign-in is Steve's to check.

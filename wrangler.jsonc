@@ -24,10 +24,12 @@
   "workers_dev": false,
   // tradeclerks.com itself is attached to this site in Cloudflare's dashboard (Settings >
   // Domains & Routes, a Custom Domain), not in this file, and www is sent to it by a redirect
-  // rule there. A deploy leaves a dashboard-attached domain alone (seen on the three deploys
-  // after the switch). No "routes" or "route" is written here: with one, Cloudflare's tool
-  // takes over that address's DNS record on every deploy without asking, and the test below
-  // refuses any key this file doesn't have today.
+  // rule there. A deploy leaves a dashboard-attached domain alone: with no "routes" here the
+  // tool named above (4.161.0) makes no domain, route or DNS call at all (read in its source,
+  // and seen on the three deploys after the switch). A change of that version number re-reads
+  // this before it merges. No "routes" or "route" is written here: with one, the tool writes
+  // that address's domain on every deploy and replaces a DNS record in its way without asking.
+  // tests/published-files.test.mjs refuses any key this file doesn't have today.
   // No preview address per branch yet: they are public unless a sign-in is put in front of
   // them, so they go on, behind Cloudflare Access, in their own step. This line takes
   // effect only once main has been deployed with it. Until that step, "Enable Preview
