@@ -96,7 +96,7 @@ browser's own `Accept` line (`Accept: text/html,application/xhtml+xml,applicatio
 Both answers must be byte for byte the reviewed file.** Why: on 2026-12-02 Cloudflare's Web
 Analytics script was found on every page, the customer's invoice page included, after every
 earlier check, all of them plain fetches, had passed. That day the script was added only when the
-request sent `Accept: text/html`. Cloudflare doesn't document what triggers it, and another of its
+request sent `Accept: text/html`. Its docs, as read in December 2026, don't say what triggers it, and another of its
 features may key on something else, so the second fetch narrows the gap and doesn't close it:
 see the browser look below.
 
@@ -122,7 +122,8 @@ the site's own Domains & Routes, or the DNS records for `tradeclerks.com` and `w
 settings are in no file, so only the live site shows them. After such a change the agent also
 opens `/v/` and one other page in a real browser (the browser pane) and reads the console and
 the list of what the page loaded: nothing may come from a host the page's own file doesn't
-name. What the check finds that isn't in the repo's files is told to Steve the same day; the fix
+name, and nothing from an address under `/cdn-cgi/` on our own host (that is where Cloudflare's
+added helpers load from and report to). What the check finds that isn't in the repo's files is told to Steve the same day; the fix
 is his, in the dashboard.
 
 The site's default Cloudflare address (`….workers.dev`) is off since the move's last step. That
