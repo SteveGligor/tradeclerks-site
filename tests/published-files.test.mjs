@@ -162,7 +162,14 @@ test('no file of redirects is published, and _headers holds one rule, for the si
 
 // ── Site PR S2: the sign-in link's file, /signin and /support ──
 
-const SIGNIN_COMPONENTS = [{ '/': '/signin' }, { '/': '/signin/' }];
+// The sign-in link's address, and only when it carries a token (the email's link is
+// /signin#token_hash=<hash>). A bare /signin is never claimed: /signin's own script leaves that
+// in the address bar, and the app answers a link with no token with "expired or already used",
+// which would be false while the email's code still works (cold review, finding 1).
+const SIGNIN_COMPONENTS = [
+  { '/': '/signin', '#': 'token_hash=*' },
+  { '/': '/signin/', '#': 'token_hash=*' },
+];
 
 test('the Password AutoFill and sign-in link file: /signin only, saved passwords, a real Team ID', () => {
   // The JSON the app expects (trade-clerks #480; app.json: applinks: and webcredentials:
@@ -188,19 +195,54 @@ test('the Password AutoFill and sign-in link file: /signin only, saved passwords
 const NEW_PAGES = ['signin.html', 'support.html'];
 const page = (file) => readFileSync(join(ROOT, file), 'utf8');
 const sha256 = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
-const inline = (html, tag) => [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map((m) => m[1]);
-const csp = (html) => /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)?.[1];
+
+// Every <script> or <style> block in a page, however its tag is written. Each must be the bare
+// tag (<script>, <style>): one with an attribute (a type, a src, a nonce) fails here, so no
+// block can sit in the page that the checks below don't read (cold review, finding 3).
+function inline(html, tag, file = 'the page') {
+  const blocks = [...html.matchAll(new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}\\s*>`, 'gi'))];
+  const openings = html.match(new RegExp(`<${tag}\\b`, 'gi')) ?? [];
+  assert.equal(blocks.length, openings.length, `${file}: a <${tag}> is never closed`);
+  for (const [whole, attrs] of blocks) {
+    assert.ok(attrs === '' && whole.startsWith(`<${tag}>`), `${file}: every <${tag}> must be the bare tag, written in small letters`);
+  }
+  return blocks.map((m) => m[2]);
+}
+
+// The page's one policy tag, exactly as written here, and its directives by name.
+function policyOf(html, file) {
+  const tags = html.match(/<meta\b[^>]*content-security-policy[^>]*>/gi) ?? [];
+  assert.equal(tags.length, 1, `${file} must have exactly one Content-Security-Policy tag`);
+  const policy = /^<meta http-equiv="Content-Security-Policy" content="([^"]*)">$/.exec(tags[0])?.[1];
+  assert.ok(policy, `${file}: the Content-Security-Policy tag isn't written the expected way`);
+  const directives = {};
+  for (const part of policy.split(';')) {
+    const [name, ...values] = part.trim().split(/\s+/);
+    assert.ok(name && !(name in directives), `${file}: the policy names ${name || 'nothing'} twice or not at all`);
+    directives[name] = values;
+  }
+  return { policy, directives, at: html.indexOf(tags[0]) };
+}
+
+// Every address a tag can load or send to, in either kind of quotes or none.
+const ADDRESS_ATTR = /\b(src|href|action|formaction|poster|data|ping|manifest|background|cite|longdesc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/gi;
 
 test('the new pages load nothing from another site and send no referrer', () => {
   for (const file of NEW_PAGES) {
     const html = page(file);
     assert.ok(PUBLISHED.includes(file), `${file} must be published`);
     // Website plan 4.2: no outside scripts, fonts or images, so no Google font either.
-    for (const [, attr, value] of html.matchAll(/\b(src|href|action)="([^"]*)"/g)) {
-      assert.ok(value.startsWith('/') || value.startsWith('mailto:'), `${file}: ${attr}="${value}" isn't on this site`);
-      assert.ok(!value.startsWith('//'), `${file}: ${attr}="${value}" isn't on this site`);
+    for (const [, attr, a, b, c] of html.matchAll(ADDRESS_ATTR)) {
+      const value = (a ?? b ?? c ?? '').trim();
+      assert.ok((value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')) || value.startsWith('mailto:'), `${file}: ${attr}="${value}" isn't on this site`);
     }
-    assert.ok(!/@import|url\(/.test(inline(html, 'style').join('')), `${file}: its style loads something`);
+    // Nothing that loads or goes somewhere by another route: a list of images, a timed
+    // redirect, a base address, a frame, a plug-in, a form, a style or a script written on a tag.
+    assert.ok(!/\bsrcset\b/i.test(html), `${file}: no srcset`);
+    assert.ok(!/http-equiv\s*=\s*["']?\s*refresh/i.test(html), `${file}: no timed redirect`);
+    assert.ok(!/<(base|iframe|frame|object|embed|form|input|button|textarea|select|svg|math|video|audio|source|track|portal)\b/i.test(html), `${file}: a tag that loads, frames or asks for something`);
+    assert.ok(!/\s(style|on[a-z]+)\s*=/i.test(html.replace(/<(script|style)>[\s\S]*?<\/\1>/g, '')), `${file}: a style or a script written on a tag`);
+    assert.ok(!/@import|url\(/i.test(inline(html, 'style', file).join('')), `${file}: its style loads something`);
     assert.match(html, /<meta name="referrer" content="no-referrer">/);
   }
 });
@@ -210,34 +252,41 @@ test('the new pages carry their own security rules, and every inline block is na
   // tag: nothing from another site, no form, and only the exact inline blocks written here.
   for (const file of NEW_PAGES) {
     const html = page(file);
-    const policy = csp(html);
-    assert.ok(policy, `${file} has no Content-Security-Policy`);
-    assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<style>'), `${file}: the policy must come before the first block`);
-    assert.ok(!/https?:|\*|'unsafe-|data:/.test(policy), `${file}: the policy allows more than this site: ${policy}`);
-    const directives = Object.fromEntries(policy.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
-    assert.deepEqual(directives['default-src'], ["'none'"]);
-    assert.deepEqual(directives['base-uri'], ["'none'"]);
-    assert.deepEqual(directives['form-action'], ["'none'"]);
-    assert.deepEqual(directives['style-src'], ["'self'", ...inline(html, 'style').map(sha256)]);
-    const scripts = inline(html, 'script');
-    if (scripts.length) assert.deepEqual(directives['script-src'], scripts.map(sha256));
-    else assert.equal(directives['script-src'], undefined, `${file} has no script, so it allows none`);
-    assert.ok(!/<script[^>]*\ssrc=/.test(html), `${file} loads a script file`);
+    const { policy, directives, at } = policyOf(html, file);
+    // A policy in a tag only governs what comes after it.
+    for (const later of ['<script', '<style', '<link', '<img', '<body']) {
+      const first = html.toLowerCase().indexOf(later);
+      assert.ok(first === -1 || at < first, `${file}: the policy must come before the first ${later}`);
+    }
+    assert.ok(!/https?:|\*|'unsafe-|data:|blob:|'strict-dynamic'|'nonce-/i.test(policy), `${file}: the policy allows more than this site: ${policy}`);
+    const styles = inline(html, 'style', file);
+    const scripts = inline(html, 'script', file);
+    // The directives, by name and value, and no others (no script-src-elem, img-src-elem …).
+    const expected = {
+      'default-src': ["'none'"],
+      'img-src': ["'self'"],
+      'style-src': ["'self'", ...styles.map(sha256)],
+      ...(scripts.length ? { 'script-src': scripts.map(sha256) } : {}),
+      'base-uri': ["'none'"],
+      'form-action': ["'none'"],
+    };
+    assert.deepEqual(directives, expected, `${file}: the policy isn't exactly the expected one`);
   }
 });
 
 test('/signin never reads, checks or sends the token: its one script only clears the address bar', () => {
   // Website plan 2.7; trade-clerks #480's notes for S2. An email scanner that opens the link
-  // can't use it up, and the #token_hash=… isn't left in history or synced tabs.
+  // can't use it up. The script takes the #token_hash=… out of the address bar and the tab's
+  // own entry (a copied, shared, synced or reopened tab); the browser's history list may still
+  // hold the first address for the token's hour (cold review, finding 2).
   const html = page('signin.html');
-  assert.deepEqual(inline(html, 'script'), ["if (location.hash) history.replaceState(null, '', location.pathname + location.search);"]);
+  assert.deepEqual(inline(html, 'script', 'signin.html'), ["if (location.hash) history.replaceState(null, '', location.pathname + location.search);"]);
   assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
-  assert.ok(!/<form|<input|<iframe/i.test(html), '/signin asks for nothing');
 });
 
 test('/support has no script and only the reply time the pledge gives', () => {
   const html = page('support.html');
-  assert.deepEqual(inline(html, 'script'), []);
+  assert.deepEqual(inline(html, 'script', 'support.html'), []);
   assert.match(html, /A real person replies within two business days\./);
   assert.match(html, /mailto:support@tradeclerks\.com/);
 });
@@ -245,7 +294,7 @@ test('/support has no script and only the reply time the pledge gives', () => {
 test('every address the new pages link to is a published page or file', () => {
   const served = new Set(['/', ...PUBLISHED.map((f) => '/' + f.replace(/index\.html$/, '').replace(/\.html$/, ''))]);
   for (const file of NEW_PAGES) {
-    for (const [, value] of page(file).matchAll(/\bhref="(\/[^"#?]*)"/g)) {
+    for (const [, value] of page(file).matchAll(/\bhref\s*=\s*["']?(\/[^"'#?\s>]*)/gi)) {
       assert.ok(served.has(value), `${file} links to ${value}, which isn't published`);
     }
   }

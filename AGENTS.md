@@ -21,7 +21,9 @@ disagree, or the app repo isn't at hand, stop and ask Steve.
 - **This repo is public until Steve makes it private.** Anyone can read every branch and every
   pull request. Never commit, or write in a pull request, a key, a token, a link token, an
   account id, a checkout link (the sandbox one above all) or an email address other than the
-  public `support@` and `privacy@` ones the pages already show.
+  public `support@` and `privacy@` ones the pages already show. One exception, public by design
+  (site PR S2, 2026-12-02): the Apple Team ID in `.well-known/apple-app-site-association`.
+  Apple's servers hand that file to anyone and every signed build of the app carries the ID.
 - **Never touch DNS, the domain, or Cloudflare's dashboard.** Those are Steve's steps, one at a
   time, on a card.
 

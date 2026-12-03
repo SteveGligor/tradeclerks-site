@@ -4,8 +4,8 @@
       {
         "appIDs": ["3B8428C27V.com.tradeclerks.app"],
         "components": [
-          { "/": "/signin" },
-          { "/": "/signin/" }
+          { "/": "/signin", "#": "token_hash=*" },
+          { "/": "/signin/", "#": "token_hash=*" }
         ]
       }
     ]
