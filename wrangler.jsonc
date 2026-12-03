@@ -1,4 +1,5 @@
-// Cloudflare's settings for serving this site (website plan, site PR S1: the move).
+// Cloudflare's settings for serving this site (website plan section 5: the move, finished at
+// its step 11, when GitHub Pages was turned off).
 // The site is plain files and nothing else: there is no "main", so no code of ours runs
 // on Cloudflare. tests/published-files.test.mjs holds this file to the values below.
 //
@@ -15,10 +16,20 @@
   // The same as the site's name in the Cloudflare dashboard.
   "name": "tradeclerks-site",
   "compatibility_date": "2026-11-12",
-  // The site's default Cloudflare address. On for the move, so the pages can be checked
-  // there before tradeclerks.com is switched; the move's last step turns it off, here and
-  // in the dashboard together (a deploy turns it back on if only the dashboard says off).
-  "workers_dev": true,
+  // The site's default Cloudflare address (….workers.dev): off since the move's last step.
+  // It was a second public copy of the site, on only so the pages could be checked there
+  // before tradeclerks.com was switched. Every deploy sets it to what this line says, so it
+  // is turned off here, never only in the dashboard: a dashboard-only "off" would be undone
+  // by the next deploy, and a dashboard-only "on" is undone by this line.
+  "workers_dev": false,
+  // tradeclerks.com itself is attached to this site in Cloudflare's dashboard (Settings >
+  // Domains & Routes, a Custom Domain), not in this file, and www is sent to it by a redirect
+  // rule there. A deploy leaves a dashboard-attached domain alone: with no "routes" here the
+  // tool named above (4.161.0) makes no domain, route or DNS call at all (read in its source,
+  // and seen on the three deploys after the switch). A change of that version number re-reads
+  // this before it merges. No "routes" or "route" is written here: with one, the tool writes
+  // that address's domain on every deploy and replaces a DNS record in its way without asking.
+  // tests/published-files.test.mjs refuses any key this file doesn't have today.
   // No preview address per branch yet: they are public unless a sign-in is put in front of
   // them, so they go on, behind Cloudflare Access, in their own step. This line takes
   // effect only once main has been deployed with it. Until that step, "Enable Preview
@@ -28,8 +39,8 @@
   "preview_urls": false,
   "assets": {
     "directory": "./dist",
-    // The addresses GitHub Pages gave, kept: /terms is terms.html, /v/ is v/index.html,
-    // /connect/google is connect/google.html with no redirect.
+    // The addresses the site has always had (they were GitHub Pages' own): /terms is
+    // terms.html, /v/ is v/index.html, /connect/google is connect/google.html with no redirect.
     "html_handling": "auto-trailing-slash",
     // An address with no file answers 404. Never the home page: every address that is not a
     // published file has to say "not found", the repo's working files included.
