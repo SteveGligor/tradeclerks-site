@@ -91,7 +91,6 @@ We use these providers to run Trade Clerks. Each one only gets what it needs for
 | Deepgram | Speech-to-text | The audio of your recordings |
 | Anthropic (Claude) | AI that turns your words into an invoice, reads equipment rating plates, and reads customers' texts to start a job | Transcripts, your current invoice when you add to it, your trade and country, rating plate photos you add, and the screenshots or text you choose for a job from a text (with your business name, phone and email, so your own details aren't mistaken for the customer's) |
 | Resend | Sending invoice emails, and sign-in emails to you (codes to confirm your email or reset your password) | For invoices: your customer's email address, the invoice PDF, your business name and reply-to email. When you choose to send one, an email telling your customer their equipment was registered, or asking them to register their own equipment, with the unit's brand, type, model, serial number and install date, the address it's installed at, their name and contact details as the form asks for them, your business name and contact details, the manufacturer's registration link and the registration deadline. For sign-in emails: your email address and the code |
-| Photoroom and Vectorizer.ai | Cleaning up your logo when you upload it (removing the background and redrawing it sharp) | Your logo image |
 | Twilio | Your business phone number and the texts on it, if your plan includes one | Your customers' phone numbers and the text of messages sent and received on your business number, and your verified cell number. Twilio keeps its own logs of messages for a period under its policy; we delete them when you delete your account |
 
 Your recordings, transcripts, photos and screenshots aren't used to train AI models: we've opted out of Deepgram's model improvement program, and Anthropic doesn't train on data sent through its API.
@@ -102,7 +101,9 @@ We may share information if the law requires it, or to protect someone's safety.
 
 ## Your logo
 
-Your logo is stored at a web address so it can appear on your invoices and emails. Anyone with that exact address can view the logo image. Nothing else you store is public.
+Your logo is stored as you upload it (cropped only if you crop it), at a web address so it can appear on your invoices and emails. When you choose a photo, the app saves a new copy of it without its location and other hidden details, and makes a very large image smaller. Anyone with that exact address can view the logo image. Nothing else you store is public.
+
+While you set up your account, what you enter on each step is kept on your phone, outside its backups, so closing the app part-way loses nothing. It's deleted from your phone when you finish setting up, sign out or delete your account.
 
 ## How long we keep it
 
