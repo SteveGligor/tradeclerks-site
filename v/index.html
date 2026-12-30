@@ -5,88 +5,130 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F4F3F1">
+<meta name="format-detection" content="telephone=no">
 <title>Your document</title>
 <meta name="description" content="An invoice or quote sent to you.">
-<link rel="icon" href="/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:,">
 <style>
   /* The customer page (Trade Clerks app, scheduler plan PR 3): one invoice or quote, read from
      the token in the fragment (#i=… / #q=…). The script POSTs the token to the app's server for
      the document and renders it here; this host never receives the token and no URL carries it.
-     Business first, one navy button.
-     Card payments PR 1: an invoice the tech takes cards on shows "Pay by card" under "How to
-     pay"; the button asks the server for a Stripe Checkout page and goes there. #i=…&pay=1 (the
-     email's button) goes straight to Checkout. Checkout comes back to ?paid=1 or ?cancelled=1
+     The look is the business's own, never ours (the redesign's part 2, Steve, 2026-12-28; the
+     drawings are docs/design/mockups/key-screens/pay.html, section 3): their logo or their name,
+     the colour of their logo, how much, and the one button first. The page carries its own styles
+     and the phone's own font: it asks nobody else for anything but the logo.
+     Card payments PR 1: an invoice the tech takes cards on shows "Pay"; the button asks the
+     server for a Stripe Checkout page and goes there. #i=…&pay=1 (links in emails sent until
+     then) goes straight to Checkout. Checkout comes back to ?paid=1 or ?cancelled=1
      with the fragment; the token is also kept in sessionStorage before leaving, in case the
      fragment doesn't survive the trip. The page never marks anything paid itself: it shows paid
      only when the server says so (Stripe's webhook).
      Card payments PR 2: when the invoice's own card payment was refunded in full (or the
-     customer's bank returned it), the server says `refunded` and the page reads "Refunded" where
-     it said "Paid, thank you". It stays without a pay button until the business bills again.
+     customer's bank returned it), the server says `refunded` and the page says so where
+     it said "Thank you". It stays without a pay button until the business bills again.
      Card payments PR 4: a business that takes cards through its own Square, PayPal … account
-     shows "Pay with Square" where Pay by card would be. The server sends the address only for a
+     shows "Pay with Square" where Pay would be. The server sends the address only for a
      payment provider on its list; the page tests it again (https, a plain host, nothing but
      address characters), prints it as an ordinary link with the provider's name as its words,
-     and opens it in a new tab as it is, with nothing added and no referrer. Never both buttons. */
-  .paycard { margin-top: 16px; }
-  .paycard .btn { width: 100%; text-align: center; }
-  @media (min-width: 700px) { .paycard .btn { width: auto; } }
-  .page { max-width: 640px; margin: 24px auto 0; padding: 0 16px; }
-  .card { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(27, 42, 74, 0.08); padding: 24px 20px; margin-bottom: 16px; }
-  @media (min-width: 700px) { .card { padding: 32px 36px; } }
-  .biz { display: flex; align-items: center; gap: 16px; }
-  .biz img { height: 44px; width: auto; max-width: 180px; display: block; }
-  .biz .name { font-size: 20px; font-weight: 700; line-height: 1.2; }
-  .biz .contact { color: var(--grey); font-size: 15px; margin-top: 2px; }
-  .kind { color: var(--grey); font-size: 15px; margin: 20px 0 2px; }
-  .number { font-size: 26px; font-weight: 700; line-height: 1.2; margin: 0; }
-  .status { color: var(--grey); font-size: 15px; margin-top: 4px; }
-  .total { font-size: 34px; font-weight: 700; margin: 18px 0 0; font-variant-numeric: tabular-nums; }
-  .total small { display: block; font-size: 14px; color: var(--grey); font-weight: 400; margin-top: 2px; }
-  .facts { margin: 16px 0 0; padding: 0; list-style: none; color: var(--grey); font-size: 15px; }
-  .facts li { padding: 6px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; }
-  .facts li span:last-child { color: var(--navy); text-align: right; }
-  h2 { font-size: 17px; font-weight: 700; margin: 24px 0 8px; }
-  .lines { width: 100%; border-collapse: collapse; font-size: 15px; }
-  .lines td { padding: 10px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
-  .lines td.amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .lines .meta { color: var(--grey); font-size: 14px; }
-  .lines td.tick { width: 28px; padding-right: 8px; }
-  .lines input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--navy); }
-  .sums { margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
-  .sums li { display: flex; justify-content: space-between; padding: 4px 0; color: var(--grey); font-variant-numeric: tabular-nums; }
-  .sums li.grand { color: var(--navy); font-weight: 700; font-size: 17px; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
-  .tabs { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
-  .tabs button { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--navy); cursor: pointer; }
-  .tabs button[aria-selected=true] { background: var(--navy); color: #fff; border-color: var(--navy); }
-  .plain { margin: 0; padding-left: 20px; }
-  .plain li { margin: 4px 0; }
-  .note { background: var(--light); border-radius: 10px; padding: 12px 14px; margin: 8px 0 0; }
-  .pay { background: var(--light); border-left: 3px solid var(--orange); border-radius: 6px; padding: 12px 14px; margin: 8px 0 0; white-space: pre-line; }
-  .btn { display: inline-block; font: inherit; font-weight: 700; font-size: 16px; padding: 14px 22px; border-radius: 12px; border: 0; cursor: pointer; text-decoration: none; }
-  .btn.primary { background: var(--navy); color: #fff; }
-  .btn.quiet { background: transparent; color: var(--navy); border: 1px solid var(--border); }
-  .btn[disabled] { opacity: 0.5; cursor: default; }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; align-items: center; }
-  .field label { display: block; font-size: 14px; font-weight: 600; margin: 16px 0 6px; }
-  .field input { font: inherit; font-size: 16px; width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--light); color: var(--navy); }
-  .field input:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
-  .hint { color: var(--grey); font-size: 14px; margin-top: 6px; }
-  .err { color: #B42318; font-size: 15px; margin-top: 10px; }
-  .done { color: var(--navy); font-weight: 600; margin-top: 10px; }
-  .center { text-align: center; padding: 40px 16px; color: var(--grey); }
+     and opens it in a new tab as it is, with nothing added and no referrer. Never both buttons.
+
+     "Their brand, our standard" (Steve, 2026-12-30): --c is one of our own tuned colours, the one the logo's is
+     nearest (ourColour() below), and black until it is known and when it has none. No outline on any button. A bright
+     one is only ever a filled area with near-black words on it (--on-c): words and lines are --ink, and the page
+     (--tint) and the quiet buttons (--soft) stay a neutral light grey. Sizes are
+     the drawing's points over 17, so an iPhone set to larger text gets larger text here too. */
+  :root { color-scheme: light; --c: #1C1D20; --on-c: #fff; --ink: #1C1D20; --top: #37383B; --tint: #F4F3F1; --line: #E8E6E3; --soft: #ECEAE7; --on-soft: #1C1D20; --shade: 28, 29, 32; --lift: 28, 29, 32; }
+  html { font-size: 106.25%; -webkit-text-size-adjust: 100%; }
+  @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--tint); color: #16181C; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 1rem; line-height: 1.35; }
+  .page { max-width: 460px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 40px); }
+  .sheet { background: #fff; border-radius: 28px; padding: 26px 24px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(20, 24, 30, .05), 0 10px 24px -16px rgba(var(--lift), .26); }
+  .hero { text-align: center; padding: 26px 20px 22px; box-shadow: 0 1px 2px rgba(20, 24, 30, .06), 0 20px 40px -18px rgba(var(--lift), .34); }
+  /* Only the part of the logo to show: soft corners when it has a background of its own, and something dark
+     behind white letters on nothing */
+  .logo { display: block; position: relative; overflow: hidden; margin: 0 auto; }
+  .logo img { position: absolute; display: block; max-width: none; }
+  .logo.round, .logo.dark { border-radius: 12px; }
+  .logo.small { margin-top: 10px; border-radius: 6px; }
+  .biz { font-size: min(1.53rem, 34px); line-height: 1.2; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .q { color: #5D6167; }
+  .d { font-size: .8824rem; }
+  .hi { margin-top: 18px; overflow-wrap: anywhere; }
+  /* --n: how many characters there are, so a large amount stays on one line on a small phone */
+  .amt { font-size: min(3.765rem, 67px, calc((min(100vw, 460px) - 72px) / (var(--n) * .56))); line-height: 1.12; font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; margin: 4px 0 0; }
+  .amt.long { font-size: min(3.177rem, 57px, calc((min(100vw, 460px) - 72px) / (var(--n) * .56))); }
+  .ways { margin-top: 18px; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
+  button[disabled] { cursor: default; opacity: .7; }
+  a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .cta { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 60px; padding: 10px 16px; border-radius: 18px; color: var(--on-c); font-size: min(1.177rem, 30px); line-height: 1.2; font-weight: 600; text-align: center; text-decoration: none;
+    background: var(--c); background-image: linear-gradient(to bottom, var(--top), var(--c)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 12px 24px -8px rgba(var(--shade), .6); }
+  .soft { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 18px; border-radius: 14px; background: var(--soft); color: var(--on-soft); font-size: min(.9412rem, 26px); line-height: 1.25; font-weight: 600; text-align: center; text-decoration: none; }
+  /* Room between things side by side is a margin, not a gap: an iPhone from before iOS 14.5 knows no gap here */
+  .soft svg { width: 20px; height: 20px; flex: none; margin-right: 8px; }
+  .soft.wide { display: flex; width: 100%; min-height: 52px; margin-top: 10px; }
+  .name + .soft.wide { margin-top: 14px; }
+  .under { margin-top: 10px; }
+  .also { margin-top: 14px; }
+  .or { display: flex; align-items: center; margin: 18px 0 12px; }
+  .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .or::before { margin-right: 14px; }
+  .or::after { margin-left: 14px; }
+  .et { display: flex; align-items: center; justify-content: space-between; gap: 10px 0; text-align: left; flex-wrap: wrap; }
+  .et > div { flex: 1 1 0; min-width: min(calc(100% - 14px), 9.5rem); margin-right: 14px; }
+  .et b, .to { font-weight: 600; overflow-wrap: anywhere; }
+  .to { font-size: min(1.294rem, 31px); line-height: 1.25; font-weight: 700; letter-spacing: -.012em; margin: 2px 0 16px; }
+  .said { text-align: left; }
+  .said.short { text-align: center; }
+  .said p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .said .soft { margin-top: 12px; }
+  .name { font-size: min(1.294rem, 31px); line-height: 1.25; font-weight: 700; letter-spacing: -.012em; margin: 0; }
+  .strong { font-weight: 600; letter-spacing: -.005em; }
+  .part h2 { font-size: 1rem; margin: 0; }
+  .did { margin: 6px 0 12px; white-space: pre-line; overflow-wrap: anywhere; }
+  .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 0; padding: 9px 0; }
+  .row > :first-child { flex: 1 1 7rem; min-width: 0; margin-right: 16px; overflow-wrap: anywhere; }
+  .row > :last-child { flex: none; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .row.tax1 { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 14px; }
+  .row.tot { padding-top: 14px; font-weight: 600; }
+  .row.tax1.tot { padding-top: 16px; }
+  .row input { width: 24px; height: 24px; margin: 0 12px 0 0; accent-color: var(--ink); vertical-align: -5px; flex: none; }
+  label.row { cursor: pointer; }
+  label.row > :first-child { display: flex; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); grid-gap: 10px; gap: 10px; margin-top: 16px; }
+  .tabs { display: flex; margin: 12px 0 0; flex-wrap: wrap; }
+  .tabs .soft { margin: 0 8px 8px 0; }
+  .tabs .soft[aria-selected=true] { background: var(--c); color: var(--on-c); }
+  .plain { margin: 6px 0 0; padding-left: 20px; }
+  .plain li { margin: 4px 0; overflow-wrap: anywhere; }
+  .part + .part { margin-top: 20px; }
+  .part p { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .field { margin-top: 14px; }
+  .field label { display: block; margin-bottom: 6px; }
+  .field input { font: inherit; width: 100%; min-height: 52px; padding: 10px 16px; border-radius: 14px; border: 1px solid #C9CCD1; background: #fff; color: inherit; }
+  .field input::placeholder { color: #6B7078; }
+  .hint { margin: 10px 0 16px; }
+  .err { color: #B42318; margin-top: 12px; }
+  .tick { width: 60px; height: 60px; border-radius: 30px; background: var(--c); color: var(--on-c); margin: 20px auto 0; display: flex; align-items: center; justify-content: center; }
+  .tick path { stroke-dasharray: 60; animation: draw .5s .15s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes draw { from { stroke-dashoffset: 60; } }
+  @media (prefers-reduced-motion: reduce) { .tick path { animation: none; } }
+  .thanks { font-size: min(2.235rem, 46px); line-height: 1.15; font-weight: 700; letter-spacing: -.02em; margin: 16px 0 0; overflow-wrap: anywhere; text-wrap: balance; }
+  .num { font-variant-numeric: tabular-nums; }
+  .center { text-align: center; padding: 40px 24px; }
+  .last { text-align: center; padding: 14px 16px 6px; color: #5D6167; font-size: min(.7647rem, 21px); line-height: 1.4; font-weight: 500; text-wrap: balance; }
+  .last button { min-height: 44px; padding: 0 12px; color: #16181C; font-weight: 600; }
+  .last a { color: inherit; text-decoration: none; }
   .sr { position: absolute; left: -9999px; }
-  .foot a { color: var(--orange); font-weight: 700; text-decoration: none; }
 </style>
 </head>
 <body>
 <main class="page" id="page">
-  <div class="card center" id="loading">Loading…</div>
+  <div class="sheet center q" id="loading">Loading…</div>
 </main>
-<footer class="foot"><span id="stripe-line"></span>Sent with <a href="https://tradeclerks.com">Trade Clerks</a></footer>
 
 <script>
 (function () {
@@ -110,8 +152,8 @@
   if (!m) {
     // Back from Stripe with no way to tell which invoice (the fragment dropped and nothing kept)
     show(returned === 'paid'
-      ? '<div class="card center">Your payment is being confirmed. Open the link in your email to see the invoice.</div>'
-      : notValid());
+      ? 'Your payment is being confirmed. Open the link in your email to see the invoice.'
+      : NOT_VALID());
     return;
   }
   var kind = m[1] === 'i' ? 'invoice' : 'quote';
@@ -119,159 +161,595 @@
   var autoPay = kind === 'invoice' && m[3] === '&pay=1' && !returned;
   // Tidy the address: no ?paid / &pay left to repeat on a reload
   try { history.replaceState(null, '', location.pathname + '#' + m[1] + '=' + token); } catch (e) {}
-  var state = { doc: null, biz: null, hasPdf: false, option: null, ticked: {}, card: null, ownLink: null, paying: false, confirming: returned === 'paid', confirmTries: 0 };
+  var state = { doc: null, biz: null, hasPdf: false, option: null, ticked: {}, card: null, ownLink: null, paying: false, confirming: returned === 'paid', confirmTries: 0,
+    // How the logo is shown ('clear', 'small', 'out'), once the browser has it; the typed name; what the server adds for an invoice
+    logo: { size: 'out' }, typed: '', copied: false, reviewOk: false, receipt: false, paidOn: null, replyEmail: null, textNumber: null };
 
   // The token goes in a POST body, never in the URL, so no request log keeps it
   post({ token: token, action: 'page' })
     .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
     .then(function (r) {
       if (!r.ok || !r.body || !r.body.page) {
-        show(r.status === 404 ? notValid() : couldntLoad());
+        show(r.status === 404 ? NOT_VALID() : 'Couldn\'t load this page right now. Try again in a moment.');
         return;
       }
-      state.doc = r.body.page.document || {};
       state.biz = r.body.page.business || {};
       state.hasPdf = !!r.body.page.has_pdf;
-      state.card = r.body.card || null;
-      state.ownLink = readOwnLink(r.body.own_link);
-      if (state.doc.kind === 'quote') {
-        var opts = state.doc.options || [];
-        state.option = state.doc.accepted_option_id || (opts.length ? opts[0].id : null);
-        (state.doc.accepted_optional_item_ids || []).forEach(function (id) { state.ticked[id] = true; });
+      take(r.body);
+      if (state.doc.kind === 'quote') picked();
+      // The first screen waits a moment for the logo, so the page opens in its colour; a late one is put in when it
+      // comes, unless the page is in use by then: nothing moves under a finger, and the name stays for this visit
+      var open = false, inUse = false;
+      ['pointerdown', 'touchstart', 'keydown', 'scroll'].forEach(function (what) { window.addEventListener(what, function () { inUse = true; }, { passive: true, capture: true }); });
+      function first() {
+        if (open) return;
+        open = true;
+        render();
+        if (autoPay && state.card && state.card.offer && state.doc.status !== 'paid') { autoPay = false; startPay(); }
+        if (state.confirming) waitForPayment();
       }
-      render();
-      if (autoPay && state.card && state.card.offer && state.doc.status !== 'paid') { autoPay = false; startPay(); }
-      if (state.confirming) waitForPayment();
+      // A tap on Pay in the email goes straight to Stripe: it never waits for the logo
+      if (autoPay && state.card && state.card.offer && state.doc.status !== 'paid') first();
+      readLogo(state.biz.logo_url, function () {
+        state.logoLate = open && inUse;
+        var el = open && !inUse && document.getElementById('mark');
+        if (el) el.innerHTML = mark(state.biz);
+        first();
+      });
+      setTimeout(first, 1200);
     })
-    .catch(function () { show(couldntLoad()); });
+    .catch(function () { show('Couldn\'t load this page right now. Try again in a moment.'); });
 
   function post(body) {
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(body) });
   }
 
+  // What the server answered, the first time and after a payment. An answer from an older server has none of
+  // the last five: nothing is asked, no receipt is promised, and the day is worked out here
+  function take(j) {
+    state.doc = j.page.document || state.doc || {};
+    state.card = j.card || null;
+    state.ownLink = readOwnLink(j.own_link);
+    state.reviewOk = j.review_ok === true;
+    state.receipt = j.receipt === true;
+    state.paidOn = /^\d{4}-\d{2}-\d{2}$/.test(j.paid_on || '') ? j.paid_on : null;
+    state.replyEmail = email(j.reply_email);
+    state.textNumber = /^\+1\d{10}$/.test(j.text_number || '') ? j.text_number : null;
+  }
+
+  // A quote opens on what was accepted, else on its first option with nothing ticked
+  function picked() {
+    var opts = state.doc.options || [];
+    state.option = state.doc.accepted_option_id || (opts.length ? opts[0].id : null);
+    state.ticked = {};
+    (state.doc.accepted_optional_item_ids || []).forEach(function (id) { state.ticked[id] = true; });
+  }
+
+  // ── The logo and its colour ──────────────────────────────────────────────────
+
+  // @logo-look begin
+  // How a logo of w by h dots is shown. 'clear': by itself, large. 'small': too few dots for that, so
+  // the business's name leads and the logo sits small under it. 'out': too few even for that. most:
+  // what logoLook() lets it be, 'small' or 'out', when it may not be seen well; the name leads then.
+  function logoSize(w, h, most) {
+    if (!(w > 0) || !(h > 0) || most === 'out') return 'out'
+    var dots = function (tall, wide) { return w / Math.min(wide, tall * w / h) }
+    return dots(76, 380) >= 1.5 && !most ? 'clear' : dots(40, 200) >= 1 ? 'small' : 'out'
+  }
+  // How large, [across, high, room round it], where a wide logo is given tall by wide. A stacked or tall one gets more
+  // height, so the name in it can be read: up to 1.8 times, but not a small one, or one under the name. One with
+  // something behind it has a little room round it, inside that same height. Never so large that its own dots show
+  function logoShown(w, h, tall, wide, behind, under) {
+    var more = !under && logoSize(w, h) === 'clear' ? Math.max(1, Math.min(1.8, 2.6 * h / w)) : 1, round = behind ? Math.min(w, h) * 0.16 : 0
+    var scale = Math.min(tall * more / (h + round * 2), wide / (w + round * 2), 1 / 1.5)
+    return [w * scale, h * scale, round * scale]
+  }
+  // What a logo needs to look right, from its dots (red, green, blue, alpha, in rows w across and h down):
+  //   box     the part to show, [left, top, across, down] as shares of the whole. Plain empty edges are left out,
+  //           all but the same small margin on every side; all of it is shown when its edge isn't one plain colour
+  //   colour  the colour there is most of; null when it has none of its own (black, white, grey, brown, beige).
+  //           Only for ourColour() below, never shown as it is
+  //   soft    it brings a dark or coloured background of its own: soft corners
+  //   behind  the dark it stands on when it is white letters on nothing, which would vanish on the page; else null
+  //   most    'small' when it may not be seen well, so the name leads; 'out' when half of it would be lost on white and
+  //           the other half on dark, so the name stands alone; else null
+  function logoLook(p, w, h) {
+    var x, y, i, j, k, n, ring = [], seen = [0, 0, 0], clear = 0, own = 0
+    var at = function (x, y) { return (y * w + x) * 4 }
+    var pale = function (i) { return Math.min(p[i], p[i + 1], p[i + 2]) > 225 }
+    for (x = 0; x < w; x++) ring.push(at(x, 0), at(x, h - 1))
+    for (y = 0; y < h; y++) ring.push(at(0, y), at(w - 1, y))
+    ring.forEach(function (i) { if (p[i + 3] < 128) clear++; else { for (k = 0; k < 3; k++) seen[k] += p[i + k]; if (!pale(i)) own++ } })
+    var edge = seen.map(function (n) { return n / (ring.length - clear) })
+    var isEdge = function (i) { return clear ? p[i + 3] < 128 : p[i + 3] >= 128 && Math.max(Math.abs(p[i] - edge[0]), Math.abs(p[i + 1] - edge[1]), Math.abs(p[i + 2] - edge[2])) <= 32 }
+    var plain = ring.length > 0 && ring.every(isEdge), soft = own * 2 > ring.length
+
+    // White letters on nothing: white with nothing on either side of it, along its row and up its column, however little
+    // of the logo that is, and nothing (or a frame of white) round most of the picture. A hair of white round a logo that
+    // was cut out has the logo on one side, and white letters on a badge have the badge. One or two grey dots between the
+    // white and nothing are only a soft edge
+    var grey = function (i) { return Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) < 40 }
+    var lights = [], shows = 0
+    for (i = 0; i < w * h; i++) { lights.push(p[i * 4 + 3] < 128 ? 0 : light([p[i * 4], p[i * 4 + 1], p[i * 4 + 2]])); if (lights[i]) shows++ }
+    var lost = function (i) { return lights[i] > 0 && 1.05 / lights[i] < (grey(i * 4) ? 1.6 : 1.3) }
+    var night = function (i) { return lights[i] > 0 && lights[i] < 0.15 }
+    var ink = function (i) { return lights[i] > 0 && !lost(i) }
+    var along = function (is, free, first, by, many) {
+      for (var from = 0, to; from < many; from = to + 1) {
+        for (to = from; to < many && is(first + to * by);) to++
+        if (to === from) continue
+        var open = function (n, way) {
+          for (var soft = 0; soft < 3; soft++, n += way) { if (n < 0 || n >= many || !lights[first + n * by]) return true; if (!grey((first + n * by) * 4)) return false }
+          return false
+        }
+        if (open(from - 1, -1) && open(to, 1)) for (n = from; n < to; n++) free[first + n * by]++
+      }
+    }
+    var alone = function (is) {
+      var free = lights.map(function () { return 0 })
+      for (y = 0; y < h; y++) along(is, free, y * w, 1, w)
+      for (x = 0; x < w; x++) along(is, free, x, w, h)
+      return free
+    }
+    var maybe = 0, white = 0, black = 0
+    if (clear * 4 > ring.length || shows < w * h * 0.75) {
+      // Specks of a white background that was cut away stand alone too. Letters are more than the ink round them, and of
+      // one even white; specks have neither. Not sure of that, or black and navy ones as well, which the dark would hide:
+      // the name leads. sums and near: how many there are within 6 dots of one
+      var sums = function (is) { var t = [], a, b; for (b = 0; b <= h; b++) for (a = 0; a <= w; a++) { n = b * (w + 1) + a; t.push(a && b ? t[n - 1] + t[n - w - 1] - t[n - w - 2] + (is((b - 1) * w + a - 1) ? 1 : 0) : 0) } return t }
+      var near = function (t) { var l = Math.max(0, x - 6), u = Math.max(0, y - 6) * (w + 1), r = Math.min(w, x + 7), d = Math.min(h, y + 7) * (w + 1); return t[d + r] - t[u + r] - t[d + l] + t[u + l] }
+      var whites = alone(lost), blacks = alone(night), pales = sums(lost), inks = sums(ink), nights = sums(night), tones = {}, even = 0
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+        i = y * w + x
+        if (whites[i] === 2) {
+          maybe++
+          n = p[i * 4] * 65536 + p[i * 4 + 1] * 256 + p[i * 4 + 2]; tones[n] = (tones[n] || 0) + 1; even = Math.max(even, tones[n])
+          if (near(pales) >= near(inks)) white++
+        }
+        if (blacks[i] === 2 && near(nights) > near(pales)) black++
+      }
+      // Nearly all of it pale: that is the logo, never specks
+      if (pales[pales.length - 1] > shows * 0.6) white = maybe
+      else if (even < maybe * 0.6 && !(tones[16777215] > maybe * 0.04)) white = 0
+    }
+    var letters = white > shows * 0.01, both = letters && black > shows * 0.03, behind = letters && !both ? '#1C1D20' : null
+    var limit = both ? 'out' : !behind && maybe > shows * 0.01 ? 'small' : null
+
+    var left = w, top = h, right = -1, bottom = -1
+    if (plain) for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (!isEdge(at(x, y))) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y) }
+    var room = Math.max(1, Math.min(right - left, bottom - top) * (soft ? 0.18 : 0.04))
+    if (right < 0) { left = top = 0; right = w - 1; bottom = h - 1 }
+    else { left = Math.max(0, Math.floor(left - room)); top = Math.max(0, Math.floor(top - room)); right = Math.min(w - 1, Math.ceil(right + room)); bottom = Math.min(h - 1, Math.ceil(bottom + room)) }
+    if (right - left + 1 > w * 0.97 && bottom - top + 1 > h * 0.97) { left = top = 0; right = w - 1; bottom = h - 1 }
+
+    // Its colour, from the part that is shown: the hue there is most of, then the shade of it there is most of. Black,
+    // white and grey never count, for it or against it: only a speck of colour is no colour. Nor do brown and beige, unless
+    // there is ten times as much of them. A hue and a shade are counted with the ones beside them, since a photo's noise
+    // spreads one over several
+    var all = 0, mud = 0, hues = [], shades = {}
+    for (i = 0; i < 36; i++) hues.push(0)
+    for (y = top; y <= bottom; y++) for (x = left; x <= right; x++) {
+      i = at(x, y)
+      if (p[i + 3] < 128) continue
+      all++
+      n = colourName(p[i], p[i + 1], p[i + 2])
+      if (n === 'black') continue
+      if (n === 'mud') { mud++; continue }
+      var hue = Math.round(hueOf(p[i], p[i + 1], p[i + 2]) / 10) % 36
+      hues[hue]++
+      var key = hue * 32768 + (p[i] >> 4) * 1024 + (p[i + 1] >> 4) * 32 + (p[i + 2] >> 4), one = shades[key] || (shades[key] = [0, 0, 0, 0])
+      one[0]++; for (k = 0; k < 3; k++) one[k + 1] += p[i + k]
+    }
+    var colour = null, most = 0
+    var three = function (n) { return hues[(n + 35) % 36] + hues[n] + hues[(n + 1) % 36] }
+    for (n = 1; n < 36; n++) if (three(n) > three(most) || (three(n) === three(most) && hues[n] > hues[most])) most = n
+    if (three(most) > 0 && three(most) >= all * 0.01 && three(most) >= mud * 0.1) {
+      var some = {}, best = 0, pick = 0
+      for (j in shades) { hue = Math.floor(j / 32768); if ((hue - most + 37) % 36 < 3) { one = some[j % 32768] || (some[j % 32768] = [0, 0, 0, 0]); for (k = 0; k < 4; k++) one[k] += shades[j][k] } }
+      var beside = function (key, each) { for (var r = -1; r < 2; r++) for (var g = -1; g < 2; g++) for (var b = -1; b < 2; b++) { var o = some[key + r * 1024 + g * 32 + b]; if (o) each(o) } }
+      for (j in some) { n = 0; beside(Number(j), function (o) { n += o[0] }); n += some[j][0] / 1e6; if (n > best) { best = n; pick = Number(j) } }
+      one = [0]
+      beside(pick, function (o) { if (o[0] > one[0]) one = o })
+      colour = [1, 2, 3].map(function (c) { return Math.round(one[c] / one[0]) })
+    }
+    return { box: [left / w, top / h, (right - left + 1) / w, (bottom - top + 1) / h], colour: colour, soft: soft, behind: behind, most: limit }
+  }
+  // Their brand, our standard (Steve, 2026-12-30): the logo says only which colour, and these are ours, each one tuned
+  // by eye. Its button (the top of it, then the rest, and the shadow), and for a dark one the page, the lines and the
+  // quiet buttons, very lightly in it. The words on every button read at 4.5 to 1 and more. No outline, ever.
+  var OURS = {
+    red: ['#CC303D', '#B01C29', '176, 28, 41', '#F7F1F1', '#EEE6E5', '#F2E7E6'],
+    wine: ['#8E2A44', '#701429', '112, 20, 41', '#F7F1F2', '#EEE6E7', '#F2E7E8'],
+    orange: ['#FF9A42', '#F47A12', '212, 104, 16'],
+    gold: ['#FFCD39', '#F6B505', '214, 150, 20'],
+    lime: ['#B2DC46', '#8CC21C', '116, 160, 24'],
+    green: ['#307860', '#14664A', '20, 102, 74', '#EFF4F2', '#E3EAE7', '#E3EDE9'],
+    teal: ['#15798A', '#07606E', '7, 96, 110', '#EEF4F5', '#E2EAEB', '#E2EDEF'],
+    sky: ['#6CCBF8', '#30A9E8', '36, 132, 184'],
+    blue: ['#2C66D2', '#1848AC', '24, 72, 172', '#F0F3F7', '#E5E8EE', '#E6EBF3'],
+    navy: ['#2F4A80', '#182E5A', '24, 46, 90', '#F0F3F7', '#E5E8EE', '#E6EAF3'],
+    violet: ['#7148C4', '#5630A2', '86, 48, 162', '#F3F2F6', '#E8E7ED', '#EAE9F2'],
+    pink: ['#C72F78', '#A81A5E', '168, 26, 94', '#F6F1F3', '#EDE6E8', '#F2E7EA'],
+    black: ['#37383B', '#1C1D20', '28, 29, 32', '#F4F3F1', '#E8E6E3', '#ECEAE7']
+  }
+  // Everything a page, an email or a PDF needs of it. A bright one is only ever a filled area with near-black words on it:
+  // ink, for words and lines, is black then, and the page and the quiet buttons are a neutral light grey
+  function ourColour(rgb) {
+    var name = rgb ? colourName(rgb[0], rgb[1], rgb[2]) : 'black', c = OURS[name] || OURS.black, dark = c.length > 3
+    return { bright: !dark, top: c[0], main: c[1], on: dark ? '#FFFFFF' : '#16181C', shade: c[2], lift: dark ? c[2] : '28, 29, 32', ink: dark ? c[1] : '#1C1D20',
+      page: dark ? c[3] : '#F5F5F5', line: dark ? c[4] : '#E6E6E8', soft: dark ? c[5] : '#F1F1F3', onSoft: dark ? c[1] : '#16181C' }
+  }
+  function hueOf(r, g, b) {
+    var max = Math.max(r, g, b), d = max - Math.min(r, g, b)
+    return 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4)
+  }
+  // Which of ours a colour is. Black, white and grey are 'black'; brown, beige, olive and slate are 'mud', which is black too
+  function colourName(r, g, b) {
+    var max = Math.max(r, g, b), d = max - Math.min(r, g, b), full = d / max
+    if (d < 40 || full < 0.22) return 'black'
+    var hue = hueOf(r, g, b), bright = light([r, g, b]) > 0.35
+    if (hue >= 12 && hue < 75 ? max < 178 || full < 0.55 : hue >= 75 && hue < 100 ? max < 128 || full < 0.5 : full < 0.35 && !(bright && hue >= 180 && hue < 260)) return 'mud'
+    if (hue < 12 || hue >= 345) return max < 125 || (hue >= 345 && max < 160) ? 'wine' : 'red'
+    if (hue < 40) return 'orange'
+    if (hue < 66) return 'gold'
+    if (hue < 100) return max < 150 ? 'green' : 'lime'
+    if (hue < 165) return 'green'
+    if (hue < 185) return 'teal'
+    if (hue < 240 && bright) return 'sky'
+    if (hue < 195) return 'teal'
+    if (hue < 250) return max < 125 ? 'navy' : 'blue'
+    if (hue < 305) return 'violet'
+    return max < 125 ? 'wine' : 'pink'
+  }
+  function light(rgb) {
+    var l = rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) })
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05
+  }
+  // @logo-look end
+
+  // Black and white until the logo is in and has a colour of its own. A logo whose dots can't be read (its host
+  // doesn't allow it) is asked for again as an ordinary picture: in black and white, and small under the name, since
+  // white letters on nothing couldn't be seen
+  function readLogo(url, done) {
+    if (typeof url !== 'string' || !/^https:\/\//.test(url)) { done(); return; }
+    var img = new Image(), plain = false;
+    img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth, h = img.naturalHeight, step = Math.max(1, Math.ceil(Math.max(w, h) / 400)), c = document.createElement('canvas');
+        var look = { box: [0, 0, 1, 1], colour: null };
+        var size = logoSize(w, h);
+        state.logo = { size: size === 'clear' ? 'small' : size, look: look, w: w, h: h };
+        if (!plain && w && h) {
+          // Every nth dot, as it is: a blend of two would be a colour the logo doesn't have
+          c.width = Math.max(1, Math.floor(w / step)); c.height = Math.max(1, Math.floor(h / step));
+          var pen = c.getContext('2d'); pen.imageSmoothingEnabled = false; pen.drawImage(img, 0, 0, c.width * step, c.height * step, 0, 0, c.width, c.height);
+          look = logoLook(pen.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+          state.logo = { size: logoSize(w * look.box[2], h * look.box[3], look.most), look: look, w: w * look.box[2], h: h * look.box[3] };
+          if (look.colour) paint(look.colour);
+        }
+        if (state.logo.size === 'clear') document.querySelector('link[rel=icon]').href = url;
+      } catch (e) {}
+      done();
+    };
+    img.onerror = function () {
+      if (plain) { done(); return; }
+      plain = true; img.removeAttribute('crossorigin'); img.src = url;
+    };
+    img.src = url;
+  }
+
+  // Our colour for the logo's (ourColour() above), never the logo's own shade
+  function paint(rgb) {
+    var set = document.documentElement.style, c = ourColour(rgb), names = { c: c.main, 'on-c': c.on, ink: c.ink, top: c.top, tint: c.page, line: c.line, soft: c.soft, 'on-soft': c.onSoft, shade: c.shade, lift: c.lift };
+    for (var name in names) set.setProperty('--' + name, names[name]);
+    var bar = document.querySelector('meta[name=theme-color]');
+    if (bar) bar.setAttribute('content', c.page);
+  }
+
+  // ── Words ────────────────────────────────────────────────────────────────────
+
+  // @pay-words begin
+  const PAY_EMAIL = '[a-z0-9._%+-]+@[a-z0-9-]+(?:[.][a-z0-9-]+)+'
+  const PAY_CASH = '(cash|che(?:que|ck)s?)(?: (?:or|and) (cash|che(?:que|ck)s?))?'
+  const PAY_ALL = new RegExp('^(?:please )?(?:(?:pay by|by|send(?: an?)?) )?(?:interac )?e-?transfers?(?: to)?:? (' + PAY_EMAIL + ')(?:(?:[.,;]| or| and)* (?:or )?' + PAY_CASH + '(?: (?:is|are)(?: also)? (?:fine|ok|okay|accepted|welcome)(?: too)?)?)?[.]?$', 'i')
+  function payWords(typed) {
+    const text = String(typed || '').trim()
+    if (!text) return { etransfer: null, cash: null, words: null }
+    const said = PAY_ALL.exec(text.split(/[ \n\t\r]+/).join(' '))
+    if (!said) return { etransfer: null, cash: null, words: text }
+    const ways = [said[2], said[3]].filter(Boolean).map(function (w) { return w.toLowerCase().replace(/s$/, '') })
+    if (ways.length === 2 && ways[0] === ways[1]) ways.pop()
+    const cash = ways.join(' or ')
+    return { etransfer: said[1], cash: cash ? cash.charAt(0).toUpperCase() + cash.slice(1) : null, words: null }
+  }
+  // @pay-words end
+
+  // @first-name begin
+  // A plain person's first name, or null: lib/sendLabel.ts's rule (lib/customerPageCopies.test.ts holds them together)
+  // Words that only a business name has. Whole words, any case, a trailing "." ignored.
+  const BUSINESS_WORDS = new Set([
+    'inc', 'incorporated', 'ltd', 'limited', 'ltee', 'ltée', 'llc', 'llp', 'lp', 'corp', 'corporation',
+    'co', 'company', 'enterprises', 'enterprise', 'services', 'service', 'solutions', 'group',
+    'holdings', 'properties', 'property', 'management', 'mgmt', 'realty', 'rentals', 'rental',
+    'apartments', 'condo', 'condos', 'condominium', 'condominiums', 'construction', 'contracting',
+    'contractors', 'contractor', 'builders', 'homes', 'developments', 'development', 'investments',
+    'ventures', 'industries', 'associates', 'association', 'society', 'club', 'church', 'school',
+    'hotel', 'motel', 'inn', 'restaurant', 'cafe', 'café', 'bakery', 'store', 'shop', 'market',
+    'farm', 'farms', 'clinic', 'dental', 'centre', 'center', 'plumbing', 'heating', 'cooling', 'hvac',
+    'electric', 'electrical', 'mechanical', 'roofing', 'trust', 'estate', 'board', 'city', 'town',
+    'township', 'county', 'municipality', 'ministry', 'office',
+  ])
+
+  // Words before a name that aren't a first name
+  const NOT_FIRST = new Set(['mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'sir', 'madam', 'maam', "ma'am", 'the'])
+
+  // Any letter. A browser from before 2018 can't read \p and would drop this whole script, so it gets the plain ranges
+  let NAME = /^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’-]*$/
+  try { NAME = new RegExp("^\\p{L}[\\p{L}'’-]*$", 'u') } catch (e) {}
+
+  const bare = (word) => word.toLowerCase().replace(/\.+$/, '')
+
+  // The first name to put on Send, or null when there's no obvious one
+  function firstNameForSend(name) {
+    const trimmed = (name || '').trim().replace(/\s+/g, ' ')
+    if (!trimmed) return null
+    // Digits ("Unit 4"), "&", "@", "/" or a comma ("Smith, John") aren't a plain person's name
+    if (/[0-9&@/,()]/.test(trimmed)) return null
+    const words = trimmed.split(' ')
+    if (words.some(w => BUSINESS_WORDS.has(bare(w)) || bare(w) === 'and')) return null
+    const first = words[0]
+    if (NOT_FIRST.has(bare(first))) return null
+    // An initial ("J." or "J"), or a word that isn't letters (hyphen and apostrophe allowed)
+    if (bare(first).length < 2) return null
+    if (!NAME.test(first)) return null
+    // A first word in capitals is an acronym ("ABC Holdings", "DEL Equip One")
+    if (first === first.toUpperCase()) return null
+    return first
+  }
+  // @first-name end
+
+  // "Invoice 71": the number a person reads. The saved one stays INV0071
+  function plainNumber(number) {
+    var said = /^(?:INV|Q(?:UO)?)?-?0*(\d+)$/i.exec(String(number || '').trim());
+    return said ? said[1] : String(number || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 32);
+  }
+  function docName(d) { return ((d.kind === 'quote' ? 'Quote ' : 'Invoice ') + plainNumber(d.number)).trim(); }
+  // "(905) 555-0142" for a North American number, else as typed
+  function phoneWords(phone) {
+    var typed = String(phone || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    var d = /[a-z]/i.test(typed) ? '' : typed.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    return /^[2-9]\d{2}[2-9]\d{6}$/.test(d) && !/^\+(?!1)/.test(typed) ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : typed;
+  }
+  // The number a tap calls, or null when what was typed isn't only one phone number ("905-555-0142 (24/7)" would
+  // call two digits too many). _shared/customerLetter.ts has the same rule
+  function dials(phone) {
+    var typed = String(phone || '').trim(), d = typed.replace(/\D/g, '');
+    if (/^[\d ().-]+$/.test(typed.replace(/^\+(?=1)/, '')) && /^1?[2-9]\d{2}[2-9]\d{6}$/.test(d)) return d;
+    return /^(\+|0)[\d ().-]+$/.test(typed) && d.length >= 8 && d.length <= 15 ? (typed.charAt(0) === '+' ? '+' : '') + d : null;
+  }
+  function email(v) { return typeof v === 'string' && v.length <= 254 && /^[^\s@<>",;:?&#%]+@[^\s@<>"',;:?&#%]+\.[^\s@<>"',;:?&#%]+$/.test(v.trim()) ? v.trim() : null; }
+  function who(b) { return b.name || 'your contractor'; }
+  // The phones this browser can pay with, beside a card
+  function wallet() { var a = navigator.userAgent || ''; return /Android/i.test(a) ? 'Card or Google Pay' : /iPhone|iPad|Macintosh/i.test(a) ? 'Card or Apple Pay' : 'By card'; }
+  // A number stays on one line, and a long address breaks at the @ or a dot
+  function oneLine(s) { return esc(s).replace(/ /g, '&nbsp;').replace(/-/g, '&#8209;'); }
+  function at(address) { var p = esc(address).split('@'); return p[0] + '<wbr>@' + (p[1] || '').replace(/\./g, '<wbr>.'); }
+
   // ── Rendering ────────────────────────────────────────────────────────────────
 
   function render() {
-    var d = state.doc, b = state.biz;
-    document.title = (b.name ? b.name + ' · ' : '') + (d.kind === 'quote' ? 'Quote ' : 'Invoice ') + (d.number || '');
-    var frag = [];
-    frag.push(businessCard(b));
-    frag.push(d.kind === 'quote' ? quoteCard(d, b) : invoiceCard(d, b));
-    page.innerHTML = frag.join('');
+    var d = state.doc, b = state.biz, typing = document.getElementById('name');
+    if (typing) state.typed = typing.value || '';
+    document.title = (b.name ? b.name + ' · ' : '') + docName(d);
+    page.innerHTML = d.kind === 'quote' ? quote(d, b) : invoice(d, b);
     wire();
   }
 
-  function businessCard(b) {
-    var contact = [b.phone, b.email].filter(Boolean).map(esc).join(' · ');
-    return '<div class="card"><div class="biz">'
-      + (b.logo_url ? '<img src="' + esc(b.logo_url) + '" alt="">' : '')
-      + '<div><div class="name">' + esc(b.name || 'Your contractor') + '</div>'
-      + (contact ? '<div class="contact">' + contact + '</div>' : '')
-      + (b.address ? '<div class="contact">' + esc(b.address) + '</div>' : '')
-      + '</div></div></div>';
+  // A clear logo stands alone. A small one steps back: the name leads and the logo sits small under it, or is left out
+  function mark(b) {
+    var size = state.logoLate ? 'out' : state.logo.size, name = b.name || 'Your contractor';
+    return size === 'clear' ? picture(b, 54, 220, name)
+      : '<div class="biz">' + esc(name) + '</div>' + (size === 'small' && b.logo_url ? picture(b, 32, 220, '') : '');
   }
+  // The logo in a frame of its own that shows only its box (logoLook() above)
+  function picture(b, tall, wide, alt) {
+    var l = state.logo, box = l.look.box, show = logoShown(l.w, l.h, tall, wide, l.look.behind, l.size !== 'clear'), pad = show[2];
+    function px(n) { return Math.round(n * 100) / 100 + 'px'; }
+    return '<span class="logo' + (l.look.behind ? ' dark' : l.look.soft ? ' round' : '') + (tall < 54 ? ' small' : '') + '" style="width:' + px(show[0] + pad * 2) + ';height:' + px(show[1] + pad * 2) + (l.look.behind ? ';background:' + l.look.behind : '') + '">'
+      + '<img src="' + esc(b.logo_url) + '" alt="' + esc(alt) + '" style="width:' + px(show[0] / box[2]) + ';height:' + px(show[1] / box[3]) + ';left:' + px(pad - box[0] * show[0] / box[2]) + ';top:' + px(pad - box[1] * show[1] / box[3]) + '"></span>';
+  }
+  function hero(b, inside) { return '<section class="sheet hero"><div id="mark">' + mark(b) + '</div>' + inside + '</section>'; }
+  function hello(d, words) {
+    var first = firstNameForSend(d.bill_to_name);
+    return '<div class="hi q">' + (first ? 'Hi ' + esc(first) + ', h' : 'H') + 'ere’s your ' + words + '.</div>';
+  }
+  function amount(said) { return '<div class="amt' + (said.length > 7 ? ' long' : '') + '" style="--n:' + said.length + '" data-total="large">' + esc(said) + '</div>'; }
 
-  function invoiceCard(d, b) {
-    var paid = d.status === 'paid';
-    var card = state.card || {};
+  function invoice(d, b) {
+    var paid = d.status === 'paid', free = Number(d.total) === 0, card = state.card || {};
     // The invoice's own card payment went back to the customer (the server's word, never the
     // page's), and no other card payment stands on it: a customer who paid twice and got one
     // payment back has paid, and reads plain "Paid" (the server's reason is then paid_by_card)
     var refunded = paid && card.refunded === true && card.reason !== 'paid_by_card';
-    var status = paid ? 'Paid' + (d.paid_at ? ' ' + day(d.paid_at) : '') + (card.paid_by_card ? ' · by card' : '') + (refunded ? ' · refunded' : '') : (d.due_date ? 'Due ' + day(d.due_date) : 'Sent');
-    var h = '<div class="card">'
-      + '<div class="kind">Invoice' + (d.bill_to_name ? ' for ' + esc(d.bill_to_name) : '') + '</div>'
-      + '<p class="number">#' + esc(d.number || '') + '</p>'
-      + '<div class="status">' + esc(status) + '</div>'
-      + '<p class="total">' + (Number(d.total) === 0 ? 'No charge' : money(d.total, d)) + (paid ? '<small>' + (refunded ? 'Refunded' : 'Paid, thank you') + '</small>' : (Number(d.total) === 0 ? '' : '<small>Total due</small>')) + '</p>';
-    var facts = [];
-    if (d.sent_at) facts.push(['Sent', day(d.sent_at)]);
-    if (d.service_address) facts.push(['Service address', d.service_address]);
-    if (facts.length) h += '<ul class="facts">' + facts.map(function (f) { return '<li><span>' + esc(f[0]) + '</span><span>' + esc(f[1]) + '</span></li>'; }).join('') + '</ul>';
-    if (d.job_description) h += '<h2>Job</h2><p>' + esc(d.job_description) + '</p>';
-    h += '<h2>Details</h2>' + linesTable(d.lines || [], d, false);
-    h += sums(d);
-    if (!paid && Number(d.total) > 0 && b.payment_instructions) h += '<h2>How to pay</h2><div class="pay">' + esc(b.payment_instructions) + '</div>';
-    h += payBlock(d, b, paid);
-    h += ownLinkBlock(d, b, paid);
-    h += actions(b, 'invoice');
-    if (b.review_url && /^https:\/\/(g\.page|maps\.app\.goo\.gl|goo\.gl|(www\.|search\.|maps\.|business\.)?google\.[a-z]{2,3}(\.[a-z]{2})?)\//.test(b.review_url)) {
-      h += '<p class="hint">Happy with the work? <a href="' + esc(b.review_url) + '" rel="noopener">Leave ' + esc(b.name || 'us') + ' a Google review</a></p>';
+    var on = state.paidOn || d.paid_at, when = on ? dayAndYear(on) : '';
+    if (paid && !free && !refunded) {
+      var first = firstNameForSend(d.bill_to_name);
+      return hero(b, '<div class="tick"><svg width="32" height="32" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 25 L18 36 L39 12"/></svg></div>'
+        + '<h1 class="thanks">Thank you' + (first ? ', ' + esc(first) : '') + '</h1>'
+        + '<div class="also"><b class="num strong">' + money(d.total, d) + '</b> paid' + (card.paid_by_card ? ' by card' : '') + (when ? (card.paid_by_card ? ', ' : ' ') + esc(when).replace(/ /g, '&nbsp;') : '') + '</div>'
+        // Only to the customer who has just come back from paying
+        + (returned === 'paid' && card.paid_by_card && state.receipt ? '<div class="also d q">A receipt is on its way to your email.</div>' : ''))
+        + went(d, b) + work(d) + questions(d, b) + last(d, b);
     }
-    return h + '</div>';
+    return hero(b, hello(d, 'invoice') + amount(free ? 'No charge' : money(d.total, d))
+      + (refunded ? '<div class="under">Paid' + (when ? ' ' + esc(when) : '') + ' · refunded</div>' : free ? '' : ways(d, b, card)))
+      + work(d) + questions(d, b) + went(d, b) + last(d, b);
   }
 
-  function quoteCard(d, b) {
+  // How to pay: the card or the business's own payment link first, then the tech's own words. What they typed
+  // is drawn large only when it says exactly one e-transfer address (payWords); anything else is printed as typed
+  function ways(d, b, card) {
+    var said = payWords(b.payment_instructions), out = '', main = false, phone = phoneWords(b.phone);
+    // "Confirming…" only while the server has a Checkout open for this invoice (one the customer
+    // could just have paid); "went through at Stripe" only after the full wait with it still open.
+    // Nothing else to pay with is shown meanwhile, so nobody pays twice
+    if (state.confirming && card.open_checkout) {
+      return '<div class="ways strong" id="pay-msg" role="status">' + (state.confirmTries >= 8
+        ? 'Your payment went through at Stripe. This page will show it shortly.'
+        : 'Confirming your payment…') + '</div>';
+    }
+    if (card.offer) {
+      main = true;
+      out += '<button type="button" class="cta" id="paycard"' + (state.paying ? ' disabled' : '') + '>' + (state.paying ? 'Opening secure payment…' : 'Pay') + '</button>'
+        + '<div class="under d q">' + wallet() + ', handled by Stripe</div>';
+    } else if (ownLinkShows(d, card)) {
+      main = true;
+      out += ownLinkButton(state.ownLink, b);
+    }
+    out += '<div class="err sr" id="pay-err" role="alert"></div>';
+    var or = main && (said.etransfer || said.words) ? '<div class="or d q">or</div>' : '';
+    if (said.etransfer) {
+      out += main ? or + etransferRow(said.etransfer)
+        : '<div class="d q">Send an e-transfer to</div><div class="to">' + at(said.etransfer) + '</div>'
+          + '<button type="button" class="cta" data-copy="' + esc(said.etransfer) + '" data-done="Copied. Now open your bank’s app">' + (state.copied ? 'Copied. Now open your bank’s app' : 'Copy the email') + '</button>';
+      if (said.cash) out += '<div class="also d q">' + esc(said.cash) + ' is fine too.</div>';
+    } else if (said.words) {
+      out += or + typedWays(said.words);
+    } else if (!main) {
+      var mail = email(b.email);
+      if (phone) out += '<div class="q">To pay, call us at ' + callLink(phone) + '.</div>';
+      else if (mail) out += '<div class="q">To pay, email <a style="color:#16181C" href="mailto:' + esc(mail) + '">' + at(mail) + '</a>.</div>';
+    }
+    return '<div class="ways">' + out + '</div>';
+  }
+  function etransferRow(address) {
+    return '<div class="et"><div><div class="d q">E-transfer to</div><b>' + at(address) + '</b></div>'
+      + '<button type="button" class="soft" data-copy="' + esc(address) + '" data-done="Copied" aria-label="Copy ' + esc(address) + '">' + (state.copied ? 'Copied' : 'Copy') + '</button></div>';
+  }
+  // The tech's own words, whole, with a way to copy the address when they are about an e-transfer to one address
+  function typedWays(words) {
+    var found = /e-?transfer/i.test(words) ? words.match(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) || [] : [];
+    return '<div class="said' + (words.length <= 40 && words.indexOf('\n') < 0 ? ' short' : '') + '"><div class="d q">How to pay</div><p>' + esc(words) + '</p>'
+      + (found.length === 1 ? '<button type="button" class="soft" data-copy="' + esc(found[0]) + '" data-done="Copied">' + (state.copied ? 'Copied' : 'Copy the email') + '</button>' : '') + '</div>';
+  }
+  function callLink(words) {
+    var to = dials(words);
+    return to ? '<a style="color:#16181C;font-weight:600;text-decoration:none" href="tel:' + to + '">' + oneLine(words) + '</a>' : esc(words);
+  }
+
+  function work(d) {
+    var tax = Number(d.total) === 0 ? [] : taxes(d);
+    return '<section class="sheet"><h2 class="name">What we did</h2>'
+      + (d.job_description ? '<div class="did">' + esc(d.job_description) + '</div>' : '<div style="height:8px"></div>')
+      + ((d.lines || []).length ? d.lines.map(function (l) { return row(l, d); }).join('') : '<div class="q">No line items.</div>')
+      + tax + total(Number(d.total) === 0 ? 'No charge' : money(d.total, d), !tax.length) + '</section>';
+  }
+  // "2 days × $600.00", "1 hour × $120.00", "2 × $38.50". What a line counts, and its name without it, are the server's
+  // word (_shared/lineUnits.ts); an answer from an older server has neither
+  function meta(l, d) {
+    var qty = Number(l.quantity), unit = l.unit === 'hour' || l.unit === 'day' ? l.unit : '', many = qty + (unit ? ' ' + unit + (qty === 1 ? '' : 's') : '');
+    return l.needs_price ? 'Price to be confirmed' : Number(l.total) !== 0 ? (qty !== 1 || unit ? many + ' × ' + money(l.unit_price, d) : '') : unit ? many : '';
+  }
+  function named(l) { return esc(l.name || l.description); }
+  function price(l, d) { return l.needs_price ? '—' : Number(l.total) === 0 ? 'No charge' : money(l.total, d); }
+  function row(l, d) {
+    var under = meta(l, d);
+    return '<div class="row"><div>' + named(l) + (under ? '<div class="d q">' + esc(under) + '</div>' : '') + '</div><div>' + price(l, d) + '</div></div>';
+  }
+  function taxes(d) {
+    var tax = d.tax_lines && d.tax_lines.length ? d.tax_lines : (Number(d.tax_amount) > 0 ? [{ label: d.tax_label || 'Tax', amount: d.tax_amount }] : []);
+    return tax.map(function (t, i) { return '<div class="row q' + (i ? '' : ' tax1') + '"><div>' + esc(t.label || 'Tax') + (t.rate != null ? ' ' + esc(String(t.rate)) + '%' : '') + '</div><div>' + money(t.amount, d) + '</div></div>'; }).join('');
+  }
+  function total(said, line) { return '<div class="row tot' + (line ? ' tax1' : '') + '"><div>Total</div><div data-total>' + esc(said) + '</div></div>'; }
+
+  // Only the ways there are: a call, a text while the tech shows a texting number on invoices, an email
+  var ICON = {
+    call: '<path d="M451 374c-15.88-16-54.34-39.35-73-48.76-24.3-12.24-26.3-13.24-45.4.95-12.74 9.47-21.21 17.93-36.12 14.75s-47.31-21.11-75.68-49.39-47.34-61.62-50.53-76.48 5.41-23.23 14.79-36c13.22-18 12.22-21 .92-45.3-8.81-18.9-32.84-57-48.9-72.8C119.9 44 119.9 47 108.83 51.6A160.15 160.15 0 0 0 83 65.37C67 76 58.12 84.83 51.91 98.1s-9 44.38 23.07 102.64 54.57 88.05 101.14 134.49S258.5 406.64 310.85 436c64.76 36.27 89.6 29.2 102.91 23s22.18-15 32.83-31a159.09 159.09 0 0 0 13.8-25.8C465 391.17 468 391.17 451 374z"/>',
+    text: '<path d="M87.49 380c1.19-4.38-1.44-10.47-3.95-14.86a44.86 44.86 0 0 0-2.54-3.8 199.81 199.81 0 0 1-33-110C47.65 139.09 140.72 48 255.82 48 356.2 48 440 117.54 459.57 209.85a199 199 0 0 1 4.43 41.64c0 112.41-89.49 204.93-204.59 204.93-18.31 0-43-4.6-56.47-8.37s-26.92-8.77-30.39-10.11a31.14 31.14 0 0 0-11.13-2.07 30.7 30.7 0 0 0-12.08 2.43L81.5 462.78a15.92 15.92 0 0 1-4.66 1.22 9.61 9.61 0 0 1-9.58-9.74 15.85 15.85 0 0 1 .6-3.29z"/>',
+    mail: '<rect x="48" y="96" width="416" height="320" rx="40"/><path d="M112 160l144 112 144-112"/>',
+  };
+  function way(icon, words, href) {
+    return '<a class="soft" href="' + esc(href) + '"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[icon] + '</svg>' + words + '</a>';
+  }
+  function questions(d, b) {
+    var phone = phoneWords(b.phone), to = dials(phone), text = d.kind === 'quote' ? null : state.textNumber, mail = email(b.email);
+    var buttons = (to ? way('call', 'Call', 'tel:' + to) : '') + (text ? way('text', 'Text', 'sms:' + text) : '')
+      + (mail && !text ? way('mail', 'Email', 'mailto:' + mail + '?subject=' + encodeURIComponent(docName(d))) : '');
+    if (!phone && !buttons) return '';
+    return '<section class="sheet"><h2 class="name">Questions? Ask us.</h2><div class="q" style="margin-top:4px;overflow-wrap:anywhere">' + esc(b.name || '') + '</div>'
+      + (phone ? '<div class="q num" style="overflow-wrap:anywhere">' + (to ? oneLine(phone) : esc(phone)) + '</div>' : '')
+      + (text && phoneWords(text) !== phone ? '<div class="q num">Text ' + oneLine(phoneWords(text)) + '</div>' : '')
+      + (buttons ? '<div class="two">' + buttons + '</div>' : '') + '</section>';
+  }
+
+  // Asked only when the server says no money went back, and Google never without the private way beside it
+  // (AGENTS.md, never review gating): every customer gets both. No review link, no Google button
+  function went(d, b) {
+    var mail = email(b.email) || state.replyEmail;
+    var reply = mail ? 'mailto:' + mail + '?subject=' + encodeURIComponent(docName(d)) : state.textNumber ? 'sms:' + state.textNumber : null;
+    if (!state.reviewOk || !reply) return '';
+    var google = b.review_url && /^https:\/\/(g\.page|maps\.app\.goo\.gl|goo\.gl|(www\.|search\.|maps\.|business\.)?google\.[a-z]{2,3}(\.[a-z]{2})?)\//.test(b.review_url) ? b.review_url : null;
+    return '<section class="sheet"><h2 class="name">How did it go?</h2>'
+      + (google ? '<a class="soft wide" href="' + esc(google) + '" rel="noopener">Leave us a Google review</a>' : '')
+      + '<a class="soft wide" href="' + esc(reply) + '">Tell us what we could’ve done better</a></section>';
+  }
+
+  function last(d, b) {
+    var on = d.issued_on || d.sent_at, card = state.card || {};
+    return '<footer class="last">'
+      + (state.hasPdf ? '<button type="button" id="pdf">Download the PDF</button>' : '') + '<div class="err sr" id="pdf-err" role="alert"></div>'
+      + '<div>' + esc(docName(d)) + (on ? ' · ' + esc(day(on)) : '') + '</div>'
+      + (card.offer || card.paid_by_card ? '<div>Card payments are processed by Stripe for ' + esc(b.name || 'this business') + '.</div>' : '') + '<div>Sent with <a href="https://tradeclerks.com">Trade Clerks</a></div></footer>';
+  }
+
+  function quote(d, b) {
     var expired = d.status === 'expired';
     var accepted = d.status === 'accepted' || d.status === 'converted';
     var declined = d.status === 'declined';
     var open = !expired && !accepted && !declined;
-    var status = accepted ? 'Accepted' + (d.accepted_at ? ' ' + day(d.accepted_at) : '')
-      : expired ? 'Expired' : declined ? 'Declined' : (d.valid_until ? 'Valid until ' + day(d.valid_until) : 'Sent');
-    var h = '<div class="card">'
-      + '<div class="kind">Quote' + (d.bill_to_name ? ' for ' + esc(d.bill_to_name) : '') + '</div>'
-      + '<p class="number">' + esc(d.number || '') + '</p>'
-      + '<div class="status">' + esc(status) + '</div>';
-    if (d.title) h += '<h2>Quote for</h2><p>' + esc(d.title) + '</p>';
-    var opts = d.options || [];
-    var multi = opts.length > 1;
-    if (declined) {
-      // The server sends a declined (or revised) quote with its number and status only
-    } else if (multi) {
-      h += '<h2>Options</h2><div class="tabs" role="tablist">' + opts.map(function (o) {
-        return '<button type="button" role="tab" data-option="' + esc(o.id) + '" aria-selected="' + (o.id === state.option) + '"' + (open ? '' : ' disabled') + '>' + esc(o.name) + '</button>';
-      }).join('') + '</div>';
-    } else {
-      h += '<h2>Details</h2>';
-    }
+    var opts = d.options || [], multi = opts.length > 1, taxed = taxRates(d).some(function (r) { return r > 0; });
     var lines = (d.lines || []).filter(function (l) { return multi ? l.option_id === state.option : true; });
+    var said = declined ? '' : money(quoteTotal(d, lines), d);
+    var status = accepted ? 'This quote was accepted' + (d.accepted_at ? ' on ' + day(d.accepted_at) : '') + (d.signed_by ? ' by ' + d.signed_by : '') + '.'
+      : expired ? 'This quote has expired. Contact ' + who(b) + ' for a new one.'
+      : declined ? 'This quote is no longer open. Contact ' + who(b) + ' for a new one.'
+      : d.valid_until ? 'Good until ' + dayAndYear(d.valid_until).replace(/ (?=\d)/g, '\u00a0') + '.' : '';
+    var h = hero(b, hello(d, 'quote') + (declined || (multi && !accepted) ? '' : amount(said))
+      + (taxed && said && (!multi || accepted) ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '')
+      + (status ? '<div class="also' + (open ? ' d q' : ' strong') + '" style="overflow-wrap:anywhere">' + esc(status) + '</div>' : ''));
+    // The server sends a declined (or revised) quote with its number and status only
     if (!declined) {
-      h += linesTable(lines, d, open);
-      h += '<p class="total" id="quote-total">' + money(quoteTotal(d, lines), d) + '<small>' + (d.tax_label ? 'incl. ' + esc(d.tax_label) : 'Total') + '</small></p>';
+      h += '<section class="sheet"><h2 class="name">What we’ll do</h2>' + (d.title ? '<div class="did">' + esc(d.title) + '</div>' : '')
+        + (multi ? '<div class="tabs" role="tablist">' + opts.map(function (o) {
+          return '<button type="button" role="tab" class="soft" data-option="' + esc(o.id) + '" aria-selected="' + (o.id === state.option) + '"' + (open ? '' : ' disabled') + '>' + esc(o.name) + '</button>';
+        }).join('') + '</div>' : '')
+        + (lines.length ? lines.map(function (l) { return l.optional ? extra(l, d, open) : row(l, d); }).join('') : '<div class="q">No line items.</div>')
+        + total(said, true) + (taxed ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '') + '</section>';
     }
-    if ((d.included || []).length) h += '<h2>Included</h2><ul class="plain">' + d.included.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-    if ((d.not_included || []).length) h += '<h2>Not included</h2><ul class="plain">' + d.not_included.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-    if (d.note_to_customer) h += '<h2>A note from ' + esc(b.name || 'your contractor') + '</h2><div class="note">' + esc(d.note_to_customer) + '</div>';
+    var parts = (d.included || []).length ? part('Included', bullets(d.included)) : '';
+    if ((d.not_included || []).length) parts += part('Not included', bullets(d.not_included));
+    if (d.note_to_customer) parts += part('A note from ' + who(b), '<p>' + esc(d.note_to_customer) + '</p>');
+    if (parts) h += '<section class="sheet">' + parts + '</section>';
     if (d.deposit_amount && Number(d.deposit_amount) > 0) {
-      h += '<h2>Deposit to book the work</h2><div class="pay">A deposit of ' + money(d.deposit_amount, d) + ' books the work once you\'re happy to go ahead.'
-        + (b.payment_instructions ? '\n' + esc(b.payment_instructions) : '') + '</div>';
+      var pay = payWords(b.payment_instructions);
+      h += '<section class="sheet"><h2 class="name">Deposit to book the work</h2><div class="did">A deposit of ' + money(d.deposit_amount, d) + ' books the work once you’re happy to go ahead.</div>'
+        + (pay.etransfer ? etransferRow(pay.etransfer) + (pay.cash ? '<div class="also d q">' + esc(pay.cash) + ' is fine too.</div>' : '') : pay.words ? typedWays(pay.words) : '') + '</section>';
     }
-    if (accepted) {
-      h += '<p class="done">This quote was accepted' + (d.accepted_at ? ' on ' + day(d.accepted_at) : '') + (d.signed_by ? ' by ' + esc(d.signed_by) : '') + '.</p>';
-    } else if (expired) {
-      h += '<p class="done">This quote has expired. Contact ' + esc(b.name || 'your contractor') + ' for a new one.</p>';
-    } else if (declined) {
-      h += '<p class="done">This quote is no longer open. Contact ' + esc(b.name || 'your contractor') + ' for a new one.</p>';
-    } else if (d.status !== 'draft') {
-      h += '<h2>Accept this quote</h2>'
-        + '<div class="field"><label for="name">Your name</label><input id="name" type="text" autocomplete="name" maxlength="100" placeholder="Type your full name"></div>'
-        + '<p class="hint">Accepting tells ' + esc(b.name || 'your contractor') + ' to go ahead' + (multi ? ' with the option you picked' : '') + ((d.lines || []).some(function (l) { return l.optional; }) ? ' and the optional items you ticked' : '') + '.</p>'
-        + '<div class="actions"><button type="button" class="btn primary" id="accept">Accept quote</button></div>'
-        + '<div class="err sr" id="accept-err"></div>';
+    if (open && d.status !== 'draft') {
+      h += '<section class="sheet"><h2 class="name">Accept this quote</h2>'
+        + '<div class="field"><label class="d q" for="name">Your name</label><input id="name" type="text" autocomplete="name" maxlength="100" placeholder="Type your full name" value="' + esc(state.typed) + '"></div>'
+        + '<div class="hint d q">Accepting tells ' + esc(who(b)) + ' to go ahead' + (multi ? ' with the option you picked' : '') + ((d.lines || []).some(function (l) { return l.optional; }) ? ' and the optional items you ticked' : '') + '.</div>'
+        + '<button type="button" class="cta" id="accept">Accept quote</button>'
+        + '<div class="err sr" id="accept-err" role="alert"></div></section>';
     }
-    h += actions(b, 'quote');
-    return h + '</div>';
+    return h + questions(d, b) + last(d, b);
   }
-
-  function linesTable(lines, d, canTick) {
-    if (!lines.length) return '<p class="hint">No line items.</p>';
-    return '<table class="lines">' + lines.map(function (l) {
-      var qty = Number(l.quantity);
-      var meta = l.needs_price ? 'Price to be confirmed' : (Number(l.total) === 0 ? 'No charge' : (qty !== 1 ? qty + ' × ' + money(l.unit_price, d) : ''));
-      var tick = l.optional
-        ? '<td class="tick"><input type="checkbox" data-line="' + esc(l.id) + '"' + (state.ticked[l.id] ? ' checked' : '') + (canTick ? '' : ' disabled') + ' aria-label="Add ' + esc(l.description) + '"></td>'
-        : (d.kind === 'quote' && (d.lines || []).some(function (x) { return x.optional; }) ? '<td class="tick"></td>' : '');
-      return '<tr>' + tick + '<td>' + esc(l.description) + (l.optional ? ' <span class="meta">· Optional</span>' : '') + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') + '</td>'
-        + '<td class="amt">' + (l.needs_price ? '—' : (Number(l.total) === 0 ? 'No charge' : money(l.total, d))) + '</td></tr>';
-    }).join('') + '</table>';
-  }
-
-  function sums(d) {
-    var tax = d.tax_lines && d.tax_lines.length ? d.tax_lines : (Number(d.tax_amount) > 0 ? [{ label: d.tax_label || 'Tax', amount: d.tax_amount }] : []);
-    if (!tax.length) return '';
-    return '<ul class="sums"><li><span>Subtotal</span><span>' + money(d.subtotal, d) + '</span></li>'
-      + tax.map(function (t) { return '<li><span>' + esc(t.label || 'Tax') + (t.rate != null ? ' ' + esc(String(t.rate)) + '%' : '') + '</span><span>' + money(t.amount, d) + '</span></li>'; }).join('')
-      + '<li class="grand"><span>Total</span><span>' + money(d.total, d) + '</span></li></ul>';
+  function part(title, html) { return '<div class="part"><h2 class="strong">' + esc(title) + '</h2>' + html + '</div>'; }
+  function bullets(list) { return '<ul class="plain">' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
+  function extra(l, d, canTick) {
+    var under = ['Optional', meta(l, d)].filter(Boolean).join(' · ');
+    return '<label class="row"><div><input type="checkbox" data-line="' + esc(l.id) + '"' + (state.ticked[l.id] ? ' checked' : '') + (canTick ? '' : ' disabled') + '><div>' + named(l) + '<div class="d q">' + esc(under) + '</div></div></div><div>' + price(l, d) + '</div></label>';
   }
 
   // @quote-total begin
@@ -328,43 +806,14 @@
     return quoteTotalFor(d, lines, state.ticked);
   }
 
-  function actions(b, kind) {
-    var h = '<div class="actions">';
-    if (state.hasPdf) h += '<button type="button" class="btn quiet" id="pdf">Download PDF</button>';
-    if (b.email) h += '<a class="btn quiet" href="mailto:' + esc(b.email) + '?subject=' + encodeURIComponent((kind === 'quote' ? 'Quote ' : 'Invoice ') + (state.doc.number || '')) + '">Ask a question</a>';
-    return h + '</div><div class="err sr" id="pdf-err"></div>';
-  }
-
-  // Pay by card: the button while the server offers it; "Confirming your payment…" after Checkout
-  // until the webhook has written it
-  function payBlock(d, b, paid) {
-    var card = state.card || {};
-    if (paid) return '';
-    // "Confirming…" only while the server has a Checkout open for this invoice (one the customer
-    // could just have paid); "went through at Stripe" only after the full wait with it still open
-    if (state.confirming && card.open_checkout) {
-      return '<div class="paycard"><p class="done" id="pay-msg">' + (state.confirmTries >= 8
-        ? 'Your payment went through at Stripe; this page will show it shortly.'
-        : 'Confirming your payment…') + '</p></div>';
-    }
-    if (!card.offer) return '';
-    return '<div class="paycard">'
-      + (b.payment_instructions ? '' : '<h2>Pay</h2>')
-      + '<button type="button" class="btn primary" id="paycard"' + (state.paying ? ' disabled' : '') + '>' + (state.paying ? 'Opening secure payment…' : 'Pay by card') + '</button>'
-      + '<p class="hint">Apple Pay and Google Pay work too.</p>'
-      + '<div class="err sr" id="pay-err"></div></div>';
-  }
-
   // The business's own payment link (Square, PayPal …): one ordinary link, styled as the button.
   // Only while there is something to pay and no card payment of ours is offered, open or made.
-  function ownLinkBlock(d, b, paid) {
-    var link = state.ownLink, card = state.card || {};
-    if (!link || paid || !(Number(d.total) > 0)) return '';
-    if (card.offer || card.paid_by_card || card.open_checkout) return '';
-    return '<div class="paycard">'
-      + (b.payment_instructions ? '' : '<h2>Pay</h2>')
-      + '<a class="btn primary" id="ownlink" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">Pay with ' + esc(link.name) + '</a>'
-      + '<p class="hint">Opens ' + esc(link.name) + ' in a new tab. This page shows paid once ' + esc(b.name || 'the business') + ' has recorded your payment.</p></div>';
+  function ownLinkShows(d, card) {
+    return !!state.ownLink && d.status !== 'paid' && Number(d.total) > 0 && !card.offer && !card.paid_by_card && !card.open_checkout;
+  }
+  function ownLinkButton(link, b) {
+    return '<a class="cta" id="ownlink" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">Pay with ' + esc(link.name) + '</a>'
+      + '<div class="under d q">Opens ' + esc(link.name) + ' in a new tab. This page shows paid once ' + esc(b.name || 'the business') + ' has recorded your payment.</div>';
   }
 
   // What the server sent as own_link, kept only if it is exactly a provider name and a plain
@@ -381,18 +830,14 @@
     return { name: v.name, url: v.url };
   }
 
-  function notValid() { return '<div class="card center">This link isn\'t valid.</div>'; }
-  function couldntLoad() { return '<div class="card center">Couldn\'t load this page right now. Try again in a moment.</div>'; }
-  function show(html) { page.innerHTML = html; }
+  function NOT_VALID() { return 'This link isn\'t valid.'; }
+  function show(words) { page.innerHTML = '<div class="sheet center q">' + words + '</div><footer class="last"><div>Sent with <a href="https://tradeclerks.com">Trade Clerks</a></div></footer>'; }
 
   // ── Behaviour ───────────────────────────────────────────────────────────────
 
   function wire() {
     var payBtn = document.getElementById('paycard');
     if (payBtn) payBtn.addEventListener('click', startPay);
-    var line = document.getElementById('stripe-line');
-    if (line) line.textContent = state.card && (state.card.offer || state.card.paid_by_card)
-      ? 'Card payments are processed by Stripe for ' + (state.biz && state.biz.name ? state.biz.name : 'this business') + '. ' : '';
     page.querySelectorAll('[data-option]').forEach(function (btn) {
       btn.addEventListener('click', function () { state.option = btn.getAttribute('data-option'); render(); });
     });
@@ -401,14 +846,36 @@
         state.ticked[box.getAttribute('data-line')] = box.checked;
         var d = state.doc, multi = (d.options || []).length > 1;
         var lines = (d.lines || []).filter(function (l) { return multi ? l.option_id === state.option : true; });
-        var total = document.getElementById('quote-total');
-        if (total) total.firstChild.nodeValue = money(quoteTotal(d, lines), d);
+        page.querySelectorAll('[data-total]').forEach(function (el) { var said = money(quoteTotal(d, lines), d), large = el.getAttribute('data-total') === 'large';
+          el.textContent = said;
+          // A longer amount is printed smaller, as when it is first drawn
+          if (large) { el.className = said.length > 7 ? 'amt long' : 'amt'; el.style.setProperty('--n', said.length); }
+        });
+      });
+    });
+    page.querySelectorAll('[data-copy]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        copy(btn.getAttribute('data-copy'), function () { state.copied = true; btn.textContent = btn.getAttribute('data-done'); btn.setAttribute('aria-label', btn.getAttribute('data-done')); });
       });
     });
     var pdf = document.getElementById('pdf');
     if (pdf) pdf.addEventListener('click', downloadPdf);
     var accept = document.getElementById('accept');
     if (accept) accept.addEventListener('click', acceptQuote);
+  }
+
+  // Says "Copied" only when it was. Otherwise the button stays as it is and the address can be selected
+  function copy(words, done) {
+    function byHand() {
+      var box = document.createElement('textarea'), ok = false;
+      box.value = words; box.setAttribute('readonly', ''); box.className = 'sr';
+      document.body.appendChild(box); box.select();
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      box.remove();
+      if (ok) done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(words).then(done, byHand);
+    else byHand();
   }
 
   // The PDF that was emailed, fetched here and opened, so the address bar never leaves this site
@@ -420,11 +887,12 @@
       .then(function (blob) {
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
-        a.href = url; a.download = (state.doc.kind === 'quote' ? 'quote-' : 'invoice-') + (state.doc.number || 'document') + '.pdf'; a.rel = 'noopener';
+        var name = String(state.biz.name || '').replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '');
+        a.href = url; a.download = (name ? name + ' - ' : '') + docName(state.doc) + '.pdf'; a.rel = 'noopener';
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
       })
-      .catch(function () { err.className = 'err'; err.textContent = 'Couldn\'t get the PDF right now. Reply to the email and ' + (state.biz.name || 'your contractor') + ' will send it again.'; })
+      .catch(function () { err.className = 'err'; err.textContent = 'Couldn\'t get the PDF right now. Reply to the email and ' + who(state.biz) + ' will send it again.'; })
       .then(function () { btn.disabled = false; });
   }
 
@@ -440,15 +908,19 @@
       var line = (d.lines || []).filter(function (l) { return l.id === id; })[0];
       return line && (!multi || line.option_id === state.option);
     });
+    // What is sent is what is accepted: nothing can be picked while the answer is on its way
+    var option = multi ? state.option : null, taps = [];
+    ['[data-option]', '[data-line]'].forEach(function (what) { page.querySelectorAll(what).forEach(function (el) { taps.push(el); el.disabled = true; }); });
     btn.disabled = true;
-    post({ token: token, action: 'accept', option_id: multi ? state.option : null, optional_ids: ids, name: name })
+    post({ token: token, action: 'accept', option_id: option, optional_ids: ids, name: name })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; }); })
       .then(function (r) {
         if (r.ok) {
           d.status = 'accepted'; d.accepted_at = r.body.accepted_at || new Date().toISOString(); d.signed_by = name;
-          d.accepted_option_id = multi ? state.option : null; d.accepted_optional_item_ids = ids; d.total = r.body.total != null ? r.body.total : d.total;
+          d.accepted_option_id = option; d.accepted_optional_item_ids = ids; d.total = r.body.total != null ? r.body.total : d.total;
+          picked();
           render();
-          var card = page.querySelectorAll('.card')[1]; if (card) card.scrollIntoView({ behavior: 'smooth' });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
         var code = r.body.error || '';
@@ -458,13 +930,13 @@
           : code === 'QUOTE_NAME_REQUIRED' ? 'Type your name to accept.'
           : 'Couldn\'t accept right now. Reply to the email and ' + (state.biz.name || 'your contractor') + ' will sort it out.';
         err.className = 'err'; err.textContent = text;
-        if (code === 'QUOTE_EXPIRED' || code === 'QUOTE_ALREADY_ACCEPTED' || code === 'QUOTE_DECLINED') {
-          d.status = code === 'QUOTE_EXPIRED' ? 'expired' : code === 'QUOTE_DECLINED' ? 'declined' : 'accepted';
-          render();
-        }
+        if (code === 'QUOTE_EXPIRED' || code === 'QUOTE_DECLINED') { d.status = code === 'QUOTE_EXPIRED' ? 'expired' : 'declined'; render(); }
+        // What was accepted, and for how much, is the server's to say: never what this page had picked. When it
+        // doesn't answer, the page stays as it is with the words above
+        if (code === 'QUOTE_ALREADY_ACCEPTED') reload(null, picked);
       })
       .catch(function () { err.className = 'err'; err.textContent = 'Couldn\'t accept right now. Check your connection and try again.'; })
-      .then(function () { var b2 = document.getElementById('accept'); if (b2) b2.disabled = false; });
+      .then(function () { var b2 = document.getElementById('accept'); if (b2) b2.disabled = false; taps.forEach(function (el) { el.disabled = false; }); });
   }
 
   // ── Paying by card ──────────────────────────────────────────────────────────
@@ -512,15 +984,22 @@
     }, 7000);
   }
 
-  function reload(then) {
+  // Back from Stripe with the page kept as it was: Pay works again, and the server says how things stand
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted || !state.doc || kind !== 'invoice') return;
+    state.paying = false;
+    render();
+    reload();
+  });
+
+  function reload(then, before) {
     post({ token: token, action: 'poll' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j && j.page) {
-          state.doc = j.page.document || state.doc;
-          state.card = j.card || null;
-          state.ownLink = readOwnLink(j.own_link);
+          take(j);
           if (state.doc.status === 'paid') state.confirming = false;
+          if (before) before();
           render();
         }
       })
@@ -537,6 +1016,11 @@
     var currency = /^[A-Z]{3}$/.test(d.currency || '') ? d.currency : (d.country === 'United States' || d.country === 'US' ? 'USD' : 'CAD');
     try { return new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-CA', { style: 'currency', currency: currency }).format(Number(n) || 0); }
     catch (e) { return '$' + (Number(n) || 0).toFixed(2); }
+  }
+  // "December 28", with the year when it is another one
+  function dayAndYear(v) {
+    var said = day(v), year = ', ' + new Date().getFullYear();
+    return said.slice(-year.length) === year ? said.slice(0, -year.length) : said;
   }
   // "November 1, 2026" from a timestamp or a YYYY-MM-DD day (read as a calendar day, not UTC midnight)
   function day(v) {
