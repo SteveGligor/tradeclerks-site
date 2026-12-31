@@ -507,7 +507,8 @@
   ])
 
   // Words before a name that aren't a first name
-  const NOT_FIRST = new Set(['mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'sir', 'madam', 'maam', "ma'am", 'the'])
+  const NOT_FIRST = new Set(['mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'sir', 'madam', 'maam', "ma'am", 'the',
+    'mme', 'mlle', 'madame', 'monsieur', 'mademoiselle', 'sra', 'prof', 'professor', 'rev', 'reverend', 'pastor', 'father', 'fr', 'rabbi', 'imam', 'capt', 'captain', 'sgt'])
 
   // Any letter. A browser from before 2018 can't read \p and would drop this whole script, so it gets the plain ranges
   let NAME = /^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F'’-]*$/
@@ -532,6 +533,30 @@
     if (first === first.toUpperCase()) return null
     return first
   }
+
+  const capital = (w) => w.charAt(0) !== w.charAt(0).toLowerCase()
+
+  // Before a last name, and part of it: "Mrs Van der Berg". After one, and never one: "Mr Le Jr", "Mrs Do upstairs"
+  const LAST_STARTS = new Set(['van', 'von', 'der', 'den', 'de', 'da', 'do', 'dos', 'das', 'della', 'di', 'du', 'la', 'le', 'el', 'bin', 'ter', 'ten', 'st', 'mac', 'mc'])
+  const NOT_LAST = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'senior', 'junior', 'upstairs', 'downstairs', 'upper', 'lower', 'main', 'floor', 'basement', 'garage', 'cottage', 'house', 'front', 'back', 'tenant', 'landlord', 'landlady', 'owner', 'wife', 'husband', 'son', 'daughter', 'new', 'old', 'next', 'door', 'mom', 'dad', 'cell', 'work'])
+
+  // "Hi Dave,", and "Hi Mrs Patel," for a name that starts with a title (Steve, 2026-12-30). Null: "Hi," by itself, for
+  // a company, a name in capitals or none, and when which word is the last name isn't plain: better no name than a wrong one
+  function helloName(name) {
+    const first = firstNameForSend(name)
+    if (first) return first
+    const [title, ...rest] = (name || '').trim().split(/\s+/)
+    if (!rest.length || !/^(?:mr|mrs|ms|miss|mx|dr)\.?$/i.test(title) || rest.some(w => NOT_LAST.has(bare(w)) || NOT_FIRST.has(bare(w)))) return null
+    // The start of a last name: "Mrs O Brien"
+    if (rest.length > 1 && /^o$/i.test(rest[0])) return null
+    let at = rest.length - 1
+    while (at > 0 && LAST_STARTS.has(bare(rest[at - 1]))) at--
+    // Before it, initials only: "Mrs Anita Patel" and "Mrs Patel Mom" look the same, and one of them isn't Mrs Mom
+    const last = rest[rest.length - 1]
+    if (!rest.slice(0, at).every(w => bare(w).length === 1 && NAME.test(bare(w))) || (capital(title) && !capital(last))) return null
+    // "Mrs Patel & Sons", "Dr Dental"
+    return firstNameForSend(last) ? `${title} ${rest.slice(at).join(' ')}` : null
+  }
   // @first-name end
 
   // "Invoice 71": the number a person reads. The saved one stays INV0071
@@ -554,7 +579,8 @@
     return /^(\+|0)[\d ().-]+$/.test(typed) && d.length >= 8 && d.length <= 15 ? (typed.charAt(0) === '+' ? '+' : '') + d : null;
   }
   function email(v) { return typeof v === 'string' && v.length <= 254 && /^[^\s@<>",;:?&#%]+@[^\s@<>"',;:?&#%]+\.[^\s@<>"',;:?&#%]+$/.test(v.trim()) ? v.trim() : null; }
-  function who(b) { return b.name || 'your contractor'; }
+  // "Call us and we'll …" while there is a phone number. With none, words that fit an email, a text or a code they scanned
+  function askUs(b, will) { return (dials(phoneWords(b.phone)) ? 'Call us' : 'Let us know') + ' and we’ll ' + will + '.'; }
   // The phones this browser can pay with, beside a card
   function wallet() { var a = navigator.userAgent || ''; return /Android/i.test(a) ? 'Card or Google Pay' : /iPhone|iPad|Macintosh/i.test(a) ? 'Card or Apple Pay' : 'By card'; }
   // A number stays on one line, and a long address breaks at the @ or a dot
@@ -577,9 +603,9 @@
 
   // A clear logo stands alone. A small one steps back: the name leads and the logo sits small under it, or is left out
   function mark(b) {
-    var size = state.logoLate ? 'out' : state.logo.size, name = b.name || 'Your contractor';
+    var size = state.logoLate ? 'out' : state.logo.size, name = b.name || '';
     return size === 'clear' ? picture(b, 54, 220, name)
-      : '<div class="biz">' + esc(name) + '</div>' + (size === 'small' && b.logo_url ? picture(b, 32, 220, '') : '');
+      : (name ? '<div class="biz">' + esc(name) + '</div>' : '') + (size === 'small' && b.logo_url ? picture(b, 32, 220, '') : '');
   }
   // The logo in a frame of its own that shows only its box (logoLook() above)
   function picture(b, tall, wide, alt) {
@@ -589,8 +615,9 @@
       + '<img src="' + esc(b.logo_url) + '" alt="' + esc(alt) + '" style="width:' + px(show[0] / box[2]) + ';height:' + px(show[1] / box[3]) + ';left:' + px(pad - box[0] * show[0] / box[2]) + ';top:' + px(pad - box[1] * show[1] / box[3]) + '"></span>';
   }
   function hero(b, inside) { return '<section class="sheet hero"><div id="mark">' + mark(b) + '</div>' + inside + '</section>'; }
+  function closedWords(b) { return 'This quote has closed. ' + askUs(b, 'do you a new one'); }
   function hello(d, words) {
-    var first = firstNameForSend(d.bill_to_name);
+    var first = helloName(d.bill_to_name);
     return '<div class="hi q">' + (first ? 'Hi ' + esc(first) + ', h' : 'H') + 'ere’s your ' + words + '.</div>';
   }
   function amount(said) { return '<div class="amt' + (said.length > 7 ? ' long' : '') + '" style="--n:' + said.length + '" data-total="large">' + esc(said) + '</div>'; }
@@ -603,7 +630,7 @@
     var refunded = paid && card.refunded === true && card.reason !== 'paid_by_card';
     var on = state.paidOn || d.paid_at, when = on ? dayAndYear(on) : '';
     if (paid && !free && !refunded) {
-      var first = firstNameForSend(d.bill_to_name);
+      var first = helloName(d.bill_to_name);
       return hero(b, '<div class="tick"><svg width="32" height="32" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 25 L18 36 L39 12"/></svg></div>'
         + '<h1 class="thanks">Thank you' + (first ? ', ' + esc(first) : '') + '</h1>'
         + '<div class="also"><b class="num strong">' + money(d.total, d) + '</b> paid' + (card.paid_by_card ? ' by card' : '') + (when ? (card.paid_by_card ? ', ' : ' ') + esc(when).replace(/ /g, '&nbsp;') : '') + '</div>'
@@ -621,11 +648,11 @@
   function ways(d, b, card) {
     var said = payWords(b.payment_instructions), out = '', main = false, phone = phoneWords(b.phone);
     // "Confirming…" only while the server has a Checkout open for this invoice (one the customer
-    // could just have paid); "went through at Stripe" only after the full wait with it still open.
+    // could just have paid); "went through" only after the full wait with it still open.
     // Nothing else to pay with is shown meanwhile, so nobody pays twice
     if (state.confirming && card.open_checkout) {
       return '<div class="ways strong" id="pay-msg" role="status">' + (state.confirmTries >= 8
-        ? 'Your payment went through at Stripe. This page will show it shortly.'
+        ? 'Your payment went through. It’ll show here in a minute.'
         : 'Confirming your payment…') + '</div>';
     }
     if (card.offer) {
@@ -678,7 +705,7 @@
   // word (_shared/lineUnits.ts); an answer from an older server has neither
   function meta(l, d) {
     var qty = Number(l.quantity), unit = l.unit === 'hour' || l.unit === 'day' ? l.unit : '', many = qty + (unit ? ' ' + unit + (qty === 1 ? '' : 's') : '');
-    return l.needs_price ? 'Price to be confirmed' : Number(l.total) !== 0 ? (qty !== 1 || unit ? many + ' × ' + money(l.unit_price, d) : '') : unit ? many : '';
+    return l.needs_price ? 'We’ll confirm the price' : Number(l.total) !== 0 ? (qty !== 1 || unit ? many + ' × ' + money(l.unit_price, d) : '') : unit ? many : '';
   }
   function named(l) { return esc(l.name || l.description); }
   function price(l, d) { return l.needs_price ? '—' : Number(l.total) === 0 ? 'No charge' : money(l.total, d); }
@@ -742,9 +769,8 @@
     // One total is said only for one price, or for the choice they made
     var one = !declined && (!multi || (accepted && !!chosen)), said = declined ? '' : money(quoteTotal(d, lines), d);
     var until = d.valid_until ? 'Good until ' + dayAndYear(d.valid_until).replace(/ (?=\d)/g, '\u00a0') + '.' : '';
-    var status = accepted ? 'This quote was accepted' + (d.accepted_at ? ' on ' + day(d.accepted_at) : '') + (d.signed_by ? ' by ' + d.signed_by : '') + '.'
-      : expired ? 'This quote has expired. Contact ' + who(b) + ' for a new one.'
-      : declined ? 'This quote is no longer open. Contact ' + who(b) + ' for a new one.'
+    var status = accepted ? (d.signed_by || 'You') + ' said yes' + (d.accepted_at ? ' on ' + dayAndYear(d.accepted_at) : '') + '. Thank you.'
+      : expired || declined ? closedWords(b)
       : multi ? '' : until;
     var h = hero(b, hello(d, 'quote') + (one ? amount(said) : declined ? '' : '<h1 class="thanks many">' + opts.length + ' choices</h1>' + (d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : ''))
       + (multi && one && d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : '')
@@ -765,11 +791,11 @@
     }
     var parts = (d.included || []).length ? part('Included', bullets(d.included)) : '';
     if ((d.not_included || []).length) parts += part('Not included', bullets(d.not_included));
-    if (d.note_to_customer) parts += part('A note from ' + who(b), '<p>' + esc(d.note_to_customer) + '</p>');
+    if (d.note_to_customer) parts += part(b.name ? 'A note from ' + b.name : 'A note', '<p>' + esc(d.note_to_customer) + '</p>');
     if (parts) h += '<section class="sheet">' + parts + '</section>';
     if (d.deposit_amount && Number(d.deposit_amount) > 0) {
       var pay = payWords(b.payment_instructions);
-      h += '<section class="sheet"><h2 class="name">Deposit to book the work</h2><div class="did">A deposit of ' + money(d.deposit_amount, d) + ' books the work once you’re happy to go ahead.</div>'
+      h += '<section class="sheet"><h2 class="name">Deposit</h2><div class="did">To book it, we take a ' + money(d.deposit_amount, d) + ' deposit.</div>'
         + (pay.etransfer ? etransferRow(pay.etransfer) + (pay.cash ? '<div class="also d q">' + esc(pay.cash) + ' is fine too.</div>' : '') : pay.words ? typedWays(pay.words) : '') + '</section>';
     }
     // With choices, signing opens only from the bar's Accept, which waits for a pick
@@ -777,11 +803,15 @@
       h += '<section class="sheet" id="sign"><h2 class="name">Accept this quote</h2>'
         + (multi ? '<div class="did">' + [chosen.name].concat(lines.filter(function (l) { return l.optional && state.ticked[l.id]; }).map(function (l) { return l.name || l.description; })).map(esc).join('<br>+ ') + '</div>' + total(said, true).replace('Total', 'Total' + (taxed ? ', with tax' : '')) : '')
         + '<div class="field"><label class="d q" for="name">Your name</label><input id="name" type="text" autocomplete="name" maxlength="100" placeholder="Type your full name" value="' + esc(state.typed) + '"></div>'
-        + '<div class="hint d q">Accepting tells ' + esc(who(b)) + ' to go ahead' + (multi ? ' with this' : (d.lines || []).some(function (l) { return l.optional; }) ? ' and the optional items you ticked' : '') + '.</div>'
+        + '<div class="hint d q">This tells us to go ahead' + withWhat(multi, lines.some(function (l) { return l.optional; })) + '.</div>'
         + '<button type="button" class="cta" id="accept">Accept quote</button>'
         + '<div class="err sr" id="accept-err" role="alert"></div></section>';
     }
     return h + questions(d, b) + last(d, b) + (mayPick && multi && !state.signing ? bar(chosen ? said : '', taxed, chosen ? lines.filter(function (l) { return l.optional && !state.ticked[l.id]; }).length : 0) : '');
+  }
+  // "This tells us to go ahead with the choice you picked and any extras you ticked." (Steve, 2026-12-30): only what this quote has
+  function withWhat(choice, extras) {
+    return !choice && !extras ? '' : ' with ' + [choice ? 'the choice you picked' : '', extras ? 'any extras you ticked' : ''].filter(Boolean).join(' and ');
   }
   // A quote's lines: with choices, only those of the one picked
   function linesOf(d, option) {
@@ -824,7 +854,7 @@
     ticks[l.id] = true;
     var more = (toCents(quoteTotalFor(d, lines, ticks)) - toCents(without)) / 100;
     return '<label class="pk' + (on ? ' on' : '') + '"><input type="checkbox" id="add-' + esc(l.id) + '" data-line="' + esc(l.id) + '"' + (on ? ' checked' : '') + '><div><div class="strong">' + named(l) + '</div><div class="d q num">'
-      + (l.needs_price ? 'Price to be confirmed' : more === 0 ? 'No charge' : more < 0 ? money(more, d) + (taxed ? ' with tax' : '') : '+ ' + money(more, d) + (taxed ? ' with tax' : '')) + '</div></div>' + RING + '</label>';
+      + (l.needs_price ? 'We’ll confirm the price' : more === 0 ? 'No charge' : more < 0 ? money(more, d) + (taxed ? ' with tax' : '') : '+ ' + money(more, d) + (taxed ? ' with tax' : '')) + '</div></div>' + RING + '</label>';
   }
   // Always in sight while there is something to pick: what to do next, then what it comes to
   function bar(said, taxed, extras) {
@@ -918,7 +948,7 @@
     return { name: v.name, url: v.url };
   }
 
-  function NOT_VALID() { return 'This link isn\'t valid.'; }
+  function NOT_VALID() { return 'This link doesn’t work. Reply to our email and we’ll send a new one.'; }
   function show(words) { page.innerHTML = '<div class="sheet center q">' + words + '</div><footer class="last"><div>Sent with <a href="https://tradeclerks.com">Trade Clerks</a></div></footer>'; }
 
   // What the keyboard moves to is never behind the bar. Only for a keyboard: with that room always there, some browsers
@@ -999,7 +1029,7 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
       })
-      .catch(function () { err.className = 'err'; err.textContent = 'Couldn\'t get the PDF right now. Reply to the email and ' + who(state.biz) + ' will send it again.'; })
+      .catch(function () { err.className = 'err'; err.textContent = 'Couldn’t get the PDF right now. ' + askUs(state.biz, 'send it again'); })
       .then(function () { btn.disabled = false; });
   }
 
@@ -1063,11 +1093,10 @@
         var code = r.body.error || '';
         var gone = code === 'QUOTE_OPTION_REQUIRED' || code === 'QUOTE_OPTION_INVALID' || code === 'QUOTE_OPTIONAL_INVALID';
         var text = gone ? 'This quote has changed since you opened it. Open the link again to see it.'
-          : code === 'QUOTE_EXPIRED' ? 'This quote has expired. Contact ' + (state.biz.name || 'your contractor') + ' for a new one.'
+          : code === 'QUOTE_EXPIRED' || code === 'QUOTE_DECLINED' ? closedWords(state.biz)
           : code === 'QUOTE_ALREADY_ACCEPTED' ? 'This quote was already accepted.'
-          : code === 'QUOTE_DECLINED' ? 'This quote is no longer open.'
           : code === 'QUOTE_NAME_REQUIRED' ? 'Type your name to accept.'
-          : 'Couldn\'t accept right now. Reply to the email and ' + (state.biz.name || 'your contractor') + ' will sort it out.';
+          : 'Couldn\'t accept right now. ' + askUs(state.biz, 'sort it out');
         err.className = 'err'; err.textContent = text;
         if (code === 'QUOTE_EXPIRED' || code === 'QUOTE_DECLINED') { d.status = code === 'QUOTE_EXPIRED' ? 'expired' : 'declined'; render(); }
         // What was accepted, and for how much, is the server's to say: never what this page had picked. When it
@@ -1099,7 +1128,7 @@
           if (r.body.reason === 'paid' || r.body.reason === 'paid_by_card') { reload(); return; }
           state.card = { offer: false };
           render();
-          payError('Card payment isn\'t available for this invoice. Ask ' + (state.biz.name || 'your contractor') + ' how to pay.');
+          payError('We can’t take a card for this one. ' + askUs(state.biz, 'sort it out'));
           return;
         }
         render();
