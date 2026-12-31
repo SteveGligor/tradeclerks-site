@@ -99,9 +99,31 @@
   label.row { cursor: pointer; }
   label.row > :first-child { display: flex; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); grid-gap: 10px; gap: 10px; margin-top: 16px; }
-  .tabs { display: flex; margin: 12px 0 0; flex-wrap: wrap; }
-  .tabs .soft { margin: 0 8px 8px 0; }
-  .tabs .soft[aria-selected=true] { background: var(--c); color: var(--on-c); }
+  /* Choices: each lifts off the sheet to be tapped; the one tapped sinks into the soft colour and its circle fills */
+  .picks { padding: 24px 14px 18px; }
+  .picks > .name, .picks > .d { padding: 0 10px; }
+  .pk { position: relative; display: flex; align-items: flex-start; min-height: 64px; margin-top: 12px; padding: 16px; border-radius: 18px; background: #fff; box-shadow: 0 1px 3px rgba(20, 24, 30, .16), 0 10px 22px -12px rgba(20, 24, 30, .34); }
+  label.pk { cursor: pointer; }
+  div.pk { background: var(--soft); box-shadow: none; }
+  .pk.on { background: var(--soft); box-shadow: none; }
+  .pk > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pk input { position: absolute; top: 16px; right: 16px; width: 28px; height: 28px; margin: 0; opacity: 0; }
+  .pk .cost { font-size: min(1.412rem, 31px); line-height: 1.2; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  .ring { flex: none; width: 28px; height: 28px; margin-left: 14px; border-radius: 14px; border: 2px solid #767C85; display: flex; align-items: center; justify-content: center; }
+  .ring svg { display: none; }
+  .on > .ring { background: var(--c); color: var(--on-c); border: 0; }
+  .on > .ring svg { display: block; }
+  .pk input:focus-visible ~ .ring { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .thanks.many { font-size: min(2rem, 42px); margin-top: 4px; }
+  /* As the bar goes and the page moves, taps do nothing for a moment: see still() */
+  #page.still { pointer-events: none; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: #fff; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px -10px rgba(20, 24, 30, .24); }
+  .bar > div { max-width: 460px; margin: 0 auto; padding: 14px 20px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+  .bar .off { background: #E9EBEE; color: #4F545B; box-shadow: none; }
+  .bar .sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+  .sum b { font-size: min(1.53rem, 34px); line-height: 1.2; letter-spacing: -.025em; font-variant-numeric: tabular-nums; margin-left: auto; }
+  .bar .more { display: block; width: 100%; min-height: 44px; margin: -6px 0 4px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; text-align: left; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .room { height: calc(12rem + env(safe-area-inset-bottom, 0px)); }
   .plain { margin: 6px 0 0; padding-left: 20px; }
   .plain li { margin: 4px 0; overflow-wrap: anywhere; }
   .part + .part { margin-top: 20px; }
@@ -129,6 +151,7 @@
 <main class="page" id="page">
   <div class="sheet center q" id="loading">Loading…</div>
 </main>
+<div class="sr" id="heard" role="status"></div>
 
 <script>
 (function () {
@@ -217,12 +240,14 @@
     state.textNumber = /^\+1\d{10}$/.test(j.text_number || '') ? j.text_number : null;
   }
 
-  // A quote opens on what was accepted, else on its first option with nothing ticked
+  // A quote opens on what was accepted. With choices and no yes yet, nothing is picked and nothing is ticked until the
+  // customer taps (Steve, 2026-12-24). One price is not a choice, so it is simply that one
   function picked() {
-    var opts = state.doc.options || [];
-    state.option = state.doc.accepted_option_id || (opts.length ? opts[0].id : null);
+    var opts = state.doc.options || [], yes = state.doc.status === 'accepted' || state.doc.status === 'converted';
+    state.option = (yes && state.doc.accepted_option_id) || (opts.length === 1 ? opts[0].id : null);
+    state.signing = false; state.changed = false;
     state.ticked = {};
-    (state.doc.accepted_optional_item_ids || []).forEach(function (id) { state.ticked[id] = true; });
+    ((yes && state.doc.accepted_optional_item_ids) || []).forEach(function (id) { state.ticked[id] = true; });
   }
 
   // ── The logo and its colour ──────────────────────────────────────────────────
@@ -543,6 +568,10 @@
     if (typing) state.typed = typing.value || '';
     document.title = (b.name ? b.name + ' · ' : '') + docName(d);
     page.innerHTML = d.kind === 'quote' ? quote(d, b) : invoice(d, b);
+    clearOfBar();
+    // No sum on the page: nothing left to hear of one
+    var heard = document.getElementById('heard');
+    if (heard && !document.querySelector('.sum')) heard.textContent = '';
     wire();
   }
 
@@ -709,23 +738,30 @@
     var declined = d.status === 'declined';
     var open = !expired && !accepted && !declined;
     var opts = d.options || [], multi = opts.length > 1, taxed = taxRates(d).some(function (r) { return r > 0; });
-    var lines = (d.lines || []).filter(function (l) { return multi ? l.option_id === state.option : true; });
-    var said = declined ? '' : money(quoteTotal(d, lines), d);
+    var lines = linesOf(d, state.option), chosen = opts.filter(function (o) { return o.id === state.option; })[0];
+    // One total is said only for one price, or for the choice they made
+    var one = !declined && (!multi || (accepted && !!chosen)), said = declined ? '' : money(quoteTotal(d, lines), d);
+    var until = d.valid_until ? 'Good until ' + dayAndYear(d.valid_until).replace(/ (?=\d)/g, '\u00a0') + '.' : '';
     var status = accepted ? 'This quote was accepted' + (d.accepted_at ? ' on ' + day(d.accepted_at) : '') + (d.signed_by ? ' by ' + d.signed_by : '') + '.'
       : expired ? 'This quote has expired. Contact ' + who(b) + ' for a new one.'
       : declined ? 'This quote is no longer open. Contact ' + who(b) + ' for a new one.'
-      : d.valid_until ? 'Good until ' + dayAndYear(d.valid_until).replace(/ (?=\d)/g, '\u00a0') + '.' : '';
-    var h = hero(b, hello(d, 'quote') + (declined || (multi && !accepted) ? '' : amount(said))
-      + (taxed && said && (!multi || accepted) ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '')
-      + (status ? '<div class="also' + (open ? ' d q' : ' strong') + '" style="overflow-wrap:anywhere">' + esc(status) + '</div>' : ''));
+      : multi ? '' : until;
+    var h = hero(b, hello(d, 'quote') + (one ? amount(said) : declined ? '' : '<h1 class="thanks many">' + opts.length + ' choices</h1>' + (d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : ''))
+      + (multi && one && d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : '')
+      + (taxed && one ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '')
+      + (status ? '<div class="also' + (open ? ' d q' : ' strong') + '" style="overflow-wrap:anywhere">' + esc(status) + '</div>' : '')
+      + (state.changed ? '<div class="also strong" role="alert">This quote has changed since you opened it. Have another look.</div>' : ''));
+    var mayPick = open && d.status !== 'draft';
     // The server sends a declined (or revised) quote with its number and status only
-    if (!declined) {
-      h += '<section class="sheet"><h2 class="name">What we’ll do</h2>' + (d.title ? '<div class="did">' + esc(d.title) + '</div>' : '')
-        + (multi ? '<div class="tabs" role="tablist">' + opts.map(function (o) {
-          return '<button type="button" role="tab" class="soft" data-option="' + esc(o.id) + '" aria-selected="' + (o.id === state.option) + '"' + (open ? '' : ' disabled') + '>' + esc(o.name) + '</button>';
-        }).join('') + '</div>' : '')
-        + (lines.length ? lines.map(function (l) { return l.optional ? extra(l, d, open) : row(l, d); }).join('') : '<div class="q">No line items.</div>')
-        + total(said, true) + (taxed ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '') + '</section>';
+    if (!declined && multi && !one) h += choices(d, opts, mayPick, taxed, open ? until : '');
+    else if (!declined) {
+      // Of a choice they made: its lines and the extras they took, and nothing they left
+      if (multi) lines = lines.filter(function (l) { return !l.optional || state.ticked[l.id]; });
+      h += '<section class="sheet"><h2 class="name">' + (multi ? 'What you picked' : 'What we’ll do') + '</h2>'
+        + (multi ? '<div class="did strong">' + esc(chosen.name) + '</div>' : d.title ? '<div class="did">' + esc(d.title) + '</div>' : '')
+        + (lines.length ? lines.map(function (l) { return l.optional && !multi ? extra(l, d, open) : row(l, d); }).join('') : '<div class="q">No line items.</div>')
+        // Of a choice, its tax as rows of its own, so what they picked adds up to the total on the page
+        + (multi ? taxOn(d, lines) : '') + total(said, true) + (taxed && !multi ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '') + '</section>';
     }
     var parts = (d.included || []).length ? part('Included', bullets(d.included)) : '';
     if ((d.not_included || []).length) parts += part('Not included', bullets(d.not_included));
@@ -736,14 +772,66 @@
       h += '<section class="sheet"><h2 class="name">Deposit to book the work</h2><div class="did">A deposit of ' + money(d.deposit_amount, d) + ' books the work once you’re happy to go ahead.</div>'
         + (pay.etransfer ? etransferRow(pay.etransfer) + (pay.cash ? '<div class="also d q">' + esc(pay.cash) + ' is fine too.</div>' : '') : pay.words ? typedWays(pay.words) : '') + '</section>';
     }
-    if (open && d.status !== 'draft') {
-      h += '<section class="sheet"><h2 class="name">Accept this quote</h2>'
+    // With choices, signing opens only from the bar's Accept, which waits for a pick
+    if (mayPick && (!multi || (state.signing && chosen))) {
+      h += '<section class="sheet" id="sign"><h2 class="name">Accept this quote</h2>'
+        + (multi ? '<div class="did">' + [chosen.name].concat(lines.filter(function (l) { return l.optional && state.ticked[l.id]; }).map(function (l) { return l.name || l.description; })).map(esc).join('<br>+ ') + '</div>' + total(said, true).replace('Total', 'Total' + (taxed ? ', with tax' : '')) : '')
         + '<div class="field"><label class="d q" for="name">Your name</label><input id="name" type="text" autocomplete="name" maxlength="100" placeholder="Type your full name" value="' + esc(state.typed) + '"></div>'
-        + '<div class="hint d q">Accepting tells ' + esc(who(b)) + ' to go ahead' + (multi ? ' with the option you picked' : '') + ((d.lines || []).some(function (l) { return l.optional; }) ? ' and the optional items you ticked' : '') + '.</div>'
+        + '<div class="hint d q">Accepting tells ' + esc(who(b)) + ' to go ahead' + (multi ? ' with this' : (d.lines || []).some(function (l) { return l.optional; }) ? ' and the optional items you ticked' : '') + '.</div>'
         + '<button type="button" class="cta" id="accept">Accept quote</button>'
         + '<div class="err sr" id="accept-err" role="alert"></div></section>';
     }
-    return h + questions(d, b) + last(d, b);
+    return h + questions(d, b) + last(d, b) + (mayPick && multi && !state.signing ? bar(chosen ? said : '', taxed, chosen ? lines.filter(function (l) { return l.optional && !state.ticked[l.id]; }).length : 0) : '');
+  }
+  // A quote's lines: with choices, only those of the one picked
+  function linesOf(d, option) {
+    return (d.options || []).length > 1 ? (d.lines || []).filter(function (l) { return l.option_id === option; }) : d.lines || [];
+  }
+  // Every choice the same, each with its own price, and never one total across them. What is in the one tapped, and its
+  // extras, stand under all of them: a card never moves or changes size, so a second tap can't land on another one.
+  // A quote that can't be accepted lists them with nothing to tap
+  function choices(d, opts, mayPick, taxed, until) {
+    var words = [taxed ? 'Prices include tax.' : '', until].filter(Boolean).join(' ');
+    var html = '<section class="sheet picks"' + (mayPick ? ' role="radiogroup" aria-labelledby="pick"' : '') + '><h2 class="name" id="pick">' + (mayPick ? 'Pick one' : 'The choices') + '</h2>' + (words ? '<div class="d q">' + esc(words) + '</div>' : ''), open = '';
+    opts.forEach(function (o, i) {
+      var on = mayPick && o.id === state.option, all = linesOf(d, o.id), must = all.filter(function (l) { return !l.optional; }), more = all.filter(function (l) { return l.optional; });
+      var under = inside(must, o.name), tag = mayPick ? 'label' : 'div';
+      html += '<' + tag + ' class="pk' + (on ? ' on' : '') + '">' + (mayPick ? '<input type="radio" name="choice" id="pick-' + i + '" data-option="' + esc(o.id) + '"' + (on ? ' checked' : '') + '>' : '')
+        + '<div><div class="strong">' + esc(o.name) + '</div>' + (under ? '<div class="d q">' + esc(under) + '</div>' : '') + '<div class="cost">' + money(quoteTotalFor(d, must, {}), d) + '</div></div>' + (mayPick ? RING : '') + '</' + tag + '>';
+      if (on) open = (more.length ? '<section class="sheet picks" id="extras"><h2 class="name">Only if you want it</h2>' + more.map(function (l) { return add(l, all, d, taxed); }).join('') + '</section>' : '')
+        + '<section class="sheet"><h2 class="name">' + esc(o.name) + '</h2>' + must.map(function (l) { return row(l, d); }).join('') + taxOn(d, must) + '</section>';
+    });
+    return html + '</section>' + open;
+  }
+  var RING = '<span class="ring" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 25 L18 36 L39 12"/></svg></span>';
+  // What is in a choice, in a few words: its lines, without the one it is named after
+  function inside(lines, name) {
+    var all = lines.map(function (l) { return String(l.name || l.description || '').trim(); }).filter(function (n) { return n && n.toLowerCase() !== String(name).trim().toLowerCase(); });
+    return all.length > 3 ? all.slice(0, 2).join('\u00a0· ') + ' and ' + (all.length - 2) + ' more' : all.join('\u00a0· ');
+  }
+  function taxOn(d, lines) {
+    var sub = lines.reduce(function (n, l) { return n + toCents(l.total); }, 0);
+    return taxRates(d).map(function (rate, i) {
+      var t = (d.tax_lines || [])[i] || {};
+      return rate > 0 ? '<div class="row q"><div>' + esc(t.label || d.tax_label || 'Tax') + ' ' + esc(String(rate)) + '%</div><div>' + money(taxCents(sub, rate) / 100, d) + '</div></div>' : '';
+    }).join('');
+  }
+  // An extra, with what a tick adds to the total as it stands, tax and all: the bar goes up by exactly that
+  function add(l, lines, d, taxed) {
+    var on = !!state.ticked[l.id], ticks = {};
+    lines.forEach(function (x) { ticks[x.id] = x.id !== l.id && state.ticked[x.id]; });
+    var without = quoteTotalFor(d, lines, ticks);
+    ticks[l.id] = true;
+    var more = (toCents(quoteTotalFor(d, lines, ticks)) - toCents(without)) / 100;
+    return '<label class="pk' + (on ? ' on' : '') + '"><input type="checkbox" id="add-' + esc(l.id) + '" data-line="' + esc(l.id) + '"' + (on ? ' checked' : '') + '><div><div class="strong">' + named(l) + '</div><div class="d q num">'
+      + (l.needs_price ? 'Price to be confirmed' : more === 0 ? 'No charge' : more < 0 ? money(more, d) + (taxed ? ' with tax' : '') : '+ ' + money(more, d) + (taxed ? ' with tax' : '')) + '</div></div>' + RING + '</label>';
+  }
+  // Always in sight while there is something to pick: what to do next, then what it comes to
+  function bar(said, taxed, extras) {
+    return '<div class="room"></div><div class="bar"><div>' + (said ? '<div class="sum"><span>Total' + (taxed ? ', with tax' : '') + '</span> <b>' + esc(said) + '</b></div>'
+        // They open under the cards, often below the bar: said here, so an extra isn't missed
+        + (extras ? '<button type="button" class="more" id="see">' + extras + (extras === 1 ? ' extra' : ' extras') + ' you can add</button>' : '') + '<button type="button" class="cta" id="go">Accept</button>'
+      : '<button type="button" class="cta off" id="choose">Pick one to go ahead</button>') + '</div></div>';
   }
   function part(title, html) { return '<div class="part"><h2 class="strong">' + esc(title) + '</h2>' + html + '</div>'; }
   function bullets(list) { return '<ul class="plain">' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
@@ -833,19 +921,38 @@
   function NOT_VALID() { return 'This link isn\'t valid.'; }
   function show(words) { page.innerHTML = '<div class="sheet center q">' + words + '</div><footer class="last"><div>Sent with <a href="https://tradeclerks.com">Trade Clerks</a></div></footer>'; }
 
+  // What the keyboard moves to is never behind the bar. Only for a keyboard: with that room always there, some browsers
+  // jump the page as a card is tapped, and a second tap could land on another choice
+  var keyed = false;
+  function clearOfBar() { document.documentElement.style.scrollPaddingBottom = keyed && page.innerHTML.indexOf('<div class="bar">') >= 0 ? '12rem' : ''; }
+  window.addEventListener('keydown', function () { keyed = true; clearOfBar(); }, true);
+  window.addEventListener('pointerdown', function () { keyed = false; clearOfBar(); }, true);
+
   // ── Behaviour ───────────────────────────────────────────────────────────────
 
   function wire() {
     var payBtn = document.getElementById('paycard');
     if (payBtn) payBtn.addEventListener('click', startPay);
-    page.querySelectorAll('[data-option]').forEach(function (btn) {
-      btn.addEventListener('click', function () { state.option = btn.getAttribute('data-option'); render(); });
+    page.querySelectorAll('[data-option]').forEach(function (el) {
+      el.addEventListener('change', function () { state.option = el.getAttribute('data-option'); again(el.id); });
+    });
+    var choose = document.getElementById('choose'), go = document.getElementById('go');
+    if (choose) choose.addEventListener('click', function () { bring('pick', 'start'); });
+    var see = document.getElementById('see');
+    if (see) see.addEventListener('click', function () { bring('extras', 'start'); });
+    if (go) go.addEventListener('click', function () {
+      state.signing = true;
+      page.style.minHeight = '';
+      still();
+      render();
+      document.getElementById('name').focus({ preventScroll: true });
+      bring('sign', 'center');
     });
     page.querySelectorAll('[data-line]').forEach(function (box) {
       box.addEventListener('change', function () {
         state.ticked[box.getAttribute('data-line')] = box.checked;
-        var d = state.doc, multi = (d.options || []).length > 1;
-        var lines = (d.lines || []).filter(function (l) { return multi ? l.option_id === state.option : true; });
+        var d = state.doc, lines = linesOf(d, state.option);
+        if ((d.options || []).length > 1) return again(box.id);
         page.querySelectorAll('[data-total]').forEach(function (el) { var said = money(quoteTotal(d, lines), d), large = el.getAttribute('data-total') === 'large';
           el.textContent = said;
           // A longer amount is printed smaller, as when it is first drawn
@@ -896,20 +1003,49 @@
       .then(function () { btn.disabled = false; });
   }
 
+  // What they picked changed: signing starts again from the new total, and what was tapped stays under the finger
+  // (a shorter list under the choices at the page's end)
+  function again(id) {
+    var was = document.getElementById(id), top = was && was.getBoundingClientRect ? was.getBoundingClientRect().top : null, end = (window.pageYOffset || 0) + (window.innerHeight || 0);
+    page.style.minHeight = '';
+    state.signing = false;
+    render();
+    var now = document.getElementById(id);
+    if (!now) return;
+    now.focus({ preventScroll: true });
+    var moved = top === null ? 0 : now.getBoundingClientRect().top - top;
+    if (moved > 0) page.style.minHeight = end + 'px';
+    if (moved) window.scrollBy(0, moved);
+    // Heard, not only seen: the bar is at the end of the page
+    var sum = document.querySelector('.sum'), heard = document.getElementById('heard');
+    if (heard && sum) heard.textContent = sum.textContent;
+  }
+  // The bar goes and the page moves under the finger: until it has settled, the second tap of a double tap lands on nothing,
+  // never on another choice, an extra or "Accept quote" as it passes
+  var settling = null;
+  function still() {
+    page.classList.add('still');
+    clearTimeout(settling);
+    settling = setTimeout(function () { page.classList.remove('still'); }, 900);
+  }
+  function bring(id, where) { var el = document.getElementById(id); if (el && el.scrollIntoView) el.scrollIntoView({ block: where, behavior: 'smooth' }); }
+
   // Accepting: the option shown, the optional lines ticked, the name typed. Nothing else is sent.
   function acceptQuote() {
     var btn = document.getElementById('accept'), err = document.getElementById('accept-err'), nameEl = document.getElementById('name');
     var name = (nameEl.value || '').trim();
     err.className = 'err sr'; err.textContent = '';
     if (name.length < 2) { err.className = 'err'; err.textContent = 'Type your name to accept.'; nameEl.focus(); return; }
-    var d = state.doc, multi = (d.options || []).length > 1;
+    var d = state.doc, opts = d.options || [], multi = opts.length > 1;
+    // Never without a pick, and never one made here: the server refuses it too
+    if (multi && !state.option) return;
     var ids = Object.keys(state.ticked).filter(function (id) {
       if (!state.ticked[id]) return false;
       var line = (d.lines || []).filter(function (l) { return l.id === id; })[0];
       return line && (!multi || line.option_id === state.option);
     });
     // What is sent is what is accepted: nothing can be picked while the answer is on its way
-    var option = multi ? state.option : null, taps = [];
+    var option = opts.length ? state.option : null, taps = [];
     ['[data-option]', '[data-line]'].forEach(function (what) { page.querySelectorAll(what).forEach(function (el) { taps.push(el); el.disabled = true; }); });
     btn.disabled = true;
     post({ token: token, action: 'accept', option_id: option, optional_ids: ids, name: name })
@@ -919,12 +1055,15 @@
           d.status = 'accepted'; d.accepted_at = r.body.accepted_at || new Date().toISOString(); d.signed_by = name;
           d.accepted_option_id = option; d.accepted_optional_item_ids = ids; d.total = r.body.total != null ? r.body.total : d.total;
           picked();
+          page.style.minHeight = '';
           render();
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
         var code = r.body.error || '';
-        var text = code === 'QUOTE_EXPIRED' ? 'This quote has expired. Contact ' + (state.biz.name || 'your contractor') + ' for a new one.'
+        var gone = code === 'QUOTE_OPTION_REQUIRED' || code === 'QUOTE_OPTION_INVALID' || code === 'QUOTE_OPTIONAL_INVALID';
+        var text = gone ? 'This quote has changed since you opened it. Open the link again to see it.'
+          : code === 'QUOTE_EXPIRED' ? 'This quote has expired. Contact ' + (state.biz.name || 'your contractor') + ' for a new one.'
           : code === 'QUOTE_ALREADY_ACCEPTED' ? 'This quote was already accepted.'
           : code === 'QUOTE_DECLINED' ? 'This quote is no longer open.'
           : code === 'QUOTE_NAME_REQUIRED' ? 'Type your name to accept.'
@@ -934,6 +1073,8 @@
         // What was accepted, and for how much, is the server's to say: never what this page had picked. When it
         // doesn't answer, the page stays as it is with the words above
         if (code === 'QUOTE_ALREADY_ACCEPTED') reload(null, picked);
+        // The choices or the extras aren't what this page has any more: show the new ones, with nothing picked
+        if (gone) reload(null, function () { picked(); state.changed = true; window.scrollTo({ top: 0, behavior: 'smooth' }); });
       })
       .catch(function () { err.className = 'err'; err.textContent = 'Couldn\'t accept right now. Check your connection and try again.'; })
       .then(function () { var b2 = document.getElementById('accept'); if (b2) b2.disabled = false; taps.forEach(function (el) { el.disabled = false; }); });
