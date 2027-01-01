@@ -114,7 +114,13 @@
   .on > .ring { background: var(--c); color: var(--on-c); border: 0; }
   .on > .ring svg { display: block; }
   .pk input:focus-visible ~ .ring { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .thanks.many { font-size: min(2rem, 42px); margin-top: 4px; }
+  .thanks.many, .thanks.yes { font-size: min(2rem, 42px); }
+  .thanks.many { margin-top: 4px; }
+  /* Their name as they signed, under a line. Capitals can't be read in handwriting: those are printed */
+  /* Never larger than the thanks over it */
+  .thanks.yes + .also { font-size: min(1rem, 34px); text-wrap: balance; }
+  .signed { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font: italic 400 min(2.118rem, 44px)/1.2 "Snell Roundhand", "Savoye LET", "Segoe Script", cursive; overflow-wrap: anywhere; text-wrap: balance; }
+  .signed.printed { font: inherit; font-weight: 600; }
   /* As the bar goes and the page moves, taps do nothing for a moment: see still() */
   #page.still { pointer-events: none; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: #fff; border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px -10px rgba(20, 24, 30, .24); }
@@ -186,7 +192,7 @@
   try { history.replaceState(null, '', location.pathname + '#' + m[1] + '=' + token); } catch (e) {}
   var state = { doc: null, biz: null, hasPdf: false, option: null, ticked: {}, card: null, ownLink: null, paying: false, confirming: returned === 'paid', confirmTries: 0,
     // How the logo is shown ('clear', 'small', 'out'), once the browser has it; the typed name; what the server adds for an invoice
-    logo: { size: 'out' }, typed: '', copied: false, reviewOk: false, receipt: false, paidOn: null, replyEmail: null, textNumber: null };
+    logo: { size: 'out' }, typed: '', copied: false, reviewOk: false, receipt: false, paidOn: null, sentAgain: null, replyEmail: null, textNumber: null, toBook: false };
 
   // The token goes in a POST body, never in the URL, so no request log keeps it
   post({ token: token, action: 'page' })
@@ -228,7 +234,7 @@
   }
 
   // What the server answered, the first time and after a payment. An answer from an older server has none of
-  // the last five: nothing is asked, no receipt is promised, and the day is worked out here
+  // the last seven: nothing is asked, no receipt is promised, and the day is worked out here
   function take(j) {
     state.doc = j.page.document || state.doc || {};
     state.card = j.card || null;
@@ -236,7 +242,9 @@
     state.reviewOk = j.review_ok === true;
     state.receipt = j.receipt === true;
     state.paidOn = /^\d{4}-\d{2}-\d{2}$/.test(j.paid_on || '') ? j.paid_on : null;
+    state.sentAgain = j.changed && isDay(j.changed.on) ? j.changed : null;
     state.replyEmail = email(j.reply_email);
+    state.toBook = j.to_book === true;
     state.textNumber = /^\+1\d{10}$/.test(j.text_number || '') ? j.text_number : null;
   }
 
@@ -622,6 +630,8 @@
   }
   function amount(said) { return '<div class="amt' + (said.length > 7 ? ' long' : '') + '" style="--n:' + said.length + '" data-total="large">' + esc(said) + '</div>'; }
 
+  var TICK = '<div class="tick"><svg width="32" height="32" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 25 L18 36 L39 12"/></svg></div>';
+
   function invoice(d, b) {
     var paid = d.status === 'paid', free = Number(d.total) === 0, card = state.card || {};
     // The invoice's own card payment went back to the customer (the server's word, never the
@@ -631,14 +641,14 @@
     var on = state.paidOn || d.paid_at, when = on ? dayAndYear(on) : '';
     if (paid && !free && !refunded) {
       var first = helloName(d.bill_to_name);
-      return hero(b, '<div class="tick"><svg width="32" height="32" viewBox="0 0 46 46" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 25 L18 36 L39 12"/></svg></div>'
+      return hero(b, TICK
         + '<h1 class="thanks">Thank you' + (first ? ', ' + esc(first) : '') + '</h1>'
         + '<div class="also"><b class="num strong">' + money(d.total, d) + '</b> paid' + (card.paid_by_card ? ' by card' : '') + (when ? (card.paid_by_card ? ', ' : ' ') + esc(when).replace(/ /g, '&nbsp;') : '') + '</div>'
         // Only to the customer who has just come back from paying
         + (returned === 'paid' && card.paid_by_card && state.receipt ? '<div class="also d q">A receipt is on its way to your email.</div>' : ''))
         + went(d, b) + work(d) + questions(d, b) + last(d, b);
     }
-    return hero(b, hello(d, 'invoice') + amount(free ? 'No charge' : money(d.total, d))
+    return hero(b, hello(d, 'invoice') + amount(free ? 'No charge' : money(d.total, d)) + (state.sentAgain && !refunded ? '<div class="under strong">' + esc(changedLine(state.sentAgain)) + '</div>' : '')
       + (refunded ? '<div class="under">Paid' + (when ? ' ' + esc(when) : '') + ' · refunded</div>' : free ? '' : ways(d, b, card)))
       + work(d) + questions(d, b) + went(d, b) + last(d, b);
   }
@@ -756,6 +766,8 @@
     return '<footer class="last">'
       + (state.hasPdf ? '<button type="button" id="pdf">Download the PDF</button>' : '') + '<div class="err sr" id="pdf-err" role="alert"></div>'
       + '<div>' + esc(docName(d)) + (on ? ' · ' + esc(day(on)) : '') + '</div>'
+      // One still to pay says it under the amount
+      + (kind === 'invoice' && d.status === 'paid' && Number(d.total) > 0 && state.sentAgain ? '<div>' + esc(changedLine(state.sentAgain)) + '</div>' : '')
       + (card.offer || card.paid_by_card ? '<div>Card payments are processed by Stripe for ' + esc(b.name || 'this business') + '.</div>' : '') + '<div>Sent with <a href="https://tradeclerks.com">Trade Clerks</a></div></footer>';
   }
 
@@ -769,35 +781,33 @@
     // One total is said only for one price, or for the choice they made
     var one = !declined && (!multi || (accepted && !!chosen)), said = declined ? '' : money(quoteTotal(d, lines), d);
     var until = d.valid_until ? 'Good until ' + dayAndYear(d.valid_until).replace(/ (?=\d)/g, '\u00a0') + '.' : '';
-    var status = accepted ? (d.signed_by || 'You') + ' said yes' + (d.accepted_at ? ' on ' + dayAndYear(d.accepted_at) : '') + '. Thank you.'
-      : expired || declined ? closedWords(b)
+    var status = expired || declined ? closedWords(b)
       : multi ? '' : until;
-    var h = hero(b, hello(d, 'quote') + (one ? amount(said) : declined ? '' : '<h1 class="thanks many">' + opts.length + ' choices</h1>' + (d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : ''))
-      + (multi && one && d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : '')
+    var changed = state.changed ? '<div class="also strong" role="alert">This quote has changed since you opened it. Have another look.</div>' : '';
+    var h = accepted ? hero(b, thanks(d, b, one ? said : '') + (!one && d.title ? '<div class="under q" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : '') + changed) : hero(b, hello(d, 'quote') + (one ? amount(said) : declined ? '' : '<h1 class="thanks many">' + opts.length + ' choices</h1>' + (d.title ? '<div class="under" style="overflow-wrap:anywhere;white-space:pre-line">' + esc(d.title) + '</div>' : ''))
       + (taxed && one ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '')
       + (status ? '<div class="also' + (open ? ' d q' : ' strong') + '" style="overflow-wrap:anywhere">' + esc(status) + '</div>' : '')
-      + (state.changed ? '<div class="also strong" role="alert">This quote has changed since you opened it. Have another look.</div>' : ''));
+      + changed);
     var mayPick = open && d.status !== 'draft';
+    // One already invoiced is past booking: its deposit stays after the work
+    var next = d.status === 'accepted';
+    if (next) h += deposit(d, b);
     // The server sends a declined (or revised) quote with its number and status only
     if (!declined && multi && !one) h += choices(d, opts, mayPick, taxed, open ? until : '');
     else if (!declined) {
-      // Of a choice they made: its lines and the extras they took, and nothing they left
-      if (multi) lines = lines.filter(function (l) { return !l.optional || state.ticked[l.id]; });
-      h += '<section class="sheet"><h2 class="name">' + (multi ? 'What you picked' : 'What we’ll do') + '</h2>'
-        + (multi ? '<div class="did strong">' + esc(chosen.name) + '</div>' : d.title ? '<div class="did">' + esc(d.title) + '</div>' : '')
-        + (lines.length ? lines.map(function (l) { return l.optional && !multi ? extra(l, d, open) : row(l, d); }).join('') : '<div class="q">No line items.</div>')
-        // Of a choice, its tax as rows of its own, so what they picked adds up to the total on the page
-        + (multi ? taxOn(d, lines) : '') + total(said, true) + (taxed && !multi ? '<div class="d q">' + esc(d.tax_label || 'Tax') + ' included</div>' : '') + '</section>';
+      // Once accepted: the lines and the extras they took, and nothing they left, so what is listed adds up to the total
+      if (multi || accepted) lines = lines.filter(function (l) { return !l.optional || state.ticked[l.id]; });
+      h += '<section class="sheet"><h2 class="name">' + (multi && !unsure(d) ? 'What you picked' : 'What we’ll do') + '</h2>'
+        + (d.title ? '<div class="did">' + esc(d.title) + '</div>' : '') + (multi ? '<div class="did strong">' + esc(chosen.name) + '</div>' : '')
+        + (lines.length ? lines.map(function (l) { return l.optional && !multi && !accepted ? extra(l, d, open) : row(l, d); }).join('') : '<div class="q">No line items.</div>')
+        // Its tax as rows of its own, so the lines add up to the total
+        + taxOn(d, lines.filter(function (l) { return !l.optional || state.ticked[l.id]; })) + total(said, !taxed) + '</section>';
     }
     var parts = (d.included || []).length ? part('Included', bullets(d.included)) : '';
     if ((d.not_included || []).length) parts += part('Not included', bullets(d.not_included));
     if (d.note_to_customer) parts += part(b.name ? 'A note from ' + b.name : 'A note', '<p>' + esc(d.note_to_customer) + '</p>');
     if (parts) h += '<section class="sheet">' + parts + '</section>';
-    if (d.deposit_amount && Number(d.deposit_amount) > 0) {
-      var pay = payWords(b.payment_instructions);
-      h += '<section class="sheet"><h2 class="name">Deposit</h2><div class="did">To book it, we take a ' + money(d.deposit_amount, d) + ' deposit.</div>'
-        + (pay.etransfer ? etransferRow(pay.etransfer) + (pay.cash ? '<div class="also d q">' + esc(pay.cash) + ' is fine too.</div>' : '') : pay.words ? typedWays(pay.words) : '') + '</section>';
-    }
+    if (!next) h += deposit(d, b);
     // With choices, signing opens only from the bar's Accept, which waits for a pick
     if (mayPick && (!multi || (state.signing && chosen))) {
       h += '<section class="sheet" id="sign"><h2 class="name">Accept this quote</h2>'
@@ -808,6 +818,49 @@
         + '<div class="err sr" id="accept-err" role="alert"></div></section>';
     }
     return h + questions(d, b) + last(d, b) + (mayPick && multi && !state.signing ? bar(chosen ? said : '', taxed, chosen ? lines.filter(function (l) { return l.optional && !state.ticked[l.id]; }).length : 0) : '');
+  }
+  // The yes, as it stands: what for, when, and the name as it was signed. "You" only to the person who signed
+  function thanks(d, b, said) {
+    // Theirs only when all of the greeting is in the name signed ("Joan Miller" may sign Dave Miller's quote, or Mr Miller's),
+    // and the name signed starts and ends with theirs: not "Dave Chen", nor "Sue for Dave". "Dave" alone will do,
+    // and so will "Dave M.", "Mr Dave Miller" and "Dave Miller Jr"
+    var first = helloName(d.bill_to_name), by = String(d.signed_by || '').trim(), wrote = nameWords(by), whose = nameWords(String(d.bill_to_name || '')), untitled = whose.filter(function (w) { return !/^(mr|mrs|ms|miss|mx|dr)$/.test(w); });
+    // Jr and Sr are no last name ("Dave Chen Jr" isn't Dave Miller Jr), unless that is all there is, or he is called Junior
+    var bare = whose.filter(function (w) { return !/^(jr|sr)$/.test(w); }), known = bare.length > 1 && !/^(jr|sr)$/.test(nameWords(first || '')[0] || '') ? bare : whose;
+    var theirs = by && (first ? nameWords(first).every(function (w) { return wrote.indexOf(w) >= 0; })
+        && !(wrote.indexOf('jr') >= 0 && whose.indexOf('sr') >= 0) && !(wrote.indexOf('sr') >= 0 && whose.indexOf('jr') >= 0)
+        && startsAndEnds(wrote.filter(function (w) { return known.indexOf(w) >= 0 || !/^(mr|mrs|ms|miss|mx|dr|jr|sr)$/.test(w); }), known)
+      // Nobody to greet by name ("J. Okafor", "SMITH, JOHN"), but the very name it is made out to, with its title or without
+      : wrote.length > 0 && (same(wrote, whose) || (untitled.length > 1 && same(wrote, untitled))));
+    // Somebody else's in brackets: "Dave Miller (Joan Miller)"
+    if (/\(/.test(by) && !nameWords(by.replace(/^[^(]*\(|\)[^)]*$/g, '')).every(function (w) { return whose.indexOf(w) >= 0; })) theirs = false;
+    if (by && !theirs) first = null;
+    var amount = said ? ' for <b class="num strong">' + esc(said) + '</b>' : '', on = d.accepted_at ? ' on ' + esc(dayAndYear(d.accepted_at)).replace(/ /g, '&nbsp;') : '';
+    // What comes next, only when the server says the job isn't booked: not knowing says nothing
+    var next = theirs && d.status === 'accepted' && state.toBook && b.name ? ' ' + esc(b.name) + ' will contact you about the next steps.' : '';
+    return TICK + '<h1 class="thanks yes">Thank you' + (first ? ', ' + esc(first) : '') + '</h1>'
+      + (unsure(d) ? (said ? '<div class="also">Your quote was' + amount + '.</div>' : '')
+        : '<div class="also">' + (theirs ? 'You accepted this quote' + amount + on : 'Your quote' + amount + ' was accepted' + on) + '.' + next + '</div>')
+      + (by ? '<div class="signed' + (by === by.toUpperCase() ? ' printed' : '') + '"><span class="sr">Signed by </span>' + esc(by) + '</div>' : '');
+  }
+  // Invoiced with no name on it may never have been accepted by anyone: the page says only what is sure
+  function unsure(d) { return d.status === 'converted' && !String(d.signed_by || '').trim(); }
+  // Never "Dave Miller by Joan Miller", "Dave (wife)", or Sr on Jr's
+  var ELSE = /^(by|per|pp|for|c\/o|obo|behalf|wife|husband|spouse|partner|son|daughter|mom|mum|mother|dad|father|tenant)$/;
+  function same(a, b) { return a.slice().sort().join(' ') === b.slice().sort().join(' '); }
+  function startsAndEnds(wrote, whose) {
+    var end = wrote[wrote.length - 1];
+    if (wrote.some(function (w) { return ELSE.test(w) && whose.indexOf(w) < 0; })) return false;
+    return whose.indexOf(wrote[0]) >= 0 && (whose.length === 1 || whose.indexOf(end) >= 0 || (end.length === 1 && whose[whose.length - 1].charAt(0) === end));
+  }
+  // "Anne-Marie O’Brien" and "anne marie o'brien <3" are one name
+  function nameWords(name) { return name.normalize('NFD').replace(/[\u0300-\u036f.,()'\u2018\u2019\u02bc]/g, '').replace(/[-\u2010\u2011:;]/g, ' ').toLowerCase().split(/\s+/).filter(function (w) { return /[a-z\u0080-\uffff]|^#?\d/.test(w); }).map(function (w) { return w === 'junior' ? 'jr' : w === 'senior' ? 'sr' : w; }); }
+  // Once they accept, it is what comes next: right under the thanks
+  function deposit(d, b) {
+    if (!(Number(d.deposit_amount) > 0)) return '';
+    var pay = payWords(b.payment_instructions);
+    return '<section class="sheet"><h2 class="name">Deposit</h2><div class="did">To book it, we take a ' + money(d.deposit_amount, d) + ' deposit.</div>'
+      + (pay.etransfer ? etransferRow(pay.etransfer) + (pay.cash ? '<div class="also d q">' + esc(pay.cash) + ' is fine too.</div>' : '') : pay.words ? typedWays(pay.words) : '') + '</section>';
   }
   // "This tells us to go ahead with the choice you picked and any extras you ticked." (Steve, 2026-12-30): only what this quote has
   function withWhat(choice, extras) {
@@ -840,10 +893,18 @@
     return all.length > 3 ? all.slice(0, 2).join('\u00a0· ') + ' and ' + (all.length - 2) + ' more' : all.join('\u00a0· ');
   }
   function taxOn(d, lines) {
-    var sub = lines.reduce(function (n, l) { return n + toCents(l.total); }, 0);
-    return taxRates(d).map(function (rate, i) {
-      var t = (d.tax_lines || [])[i] || {};
-      return rate > 0 ? '<div class="row q"><div>' + esc(t.label || d.tax_label || 'Tax') + ' ' + esc(String(rate)) + '%</div><div>' + money(taxCents(sub, rate) / 100, d) + '</div></div>' : '';
+    var sub = lines.reduce(function (n, l) { return n + toCents(l.total); }, 0), rows = (Array.isArray(d.tax_lines) ? d.tax_lines : []).filter(Boolean).map(function (t) {
+      // Each part only as what it should be: anything else is as good as not there, and never breaks the page
+      return { label: typeof t.label === 'string' ? t.label : null, rate: typeof t.rate === 'number' ? t.rate : null, amount: typeof t.amount === 'number' || typeof t.amount === 'string' ? t.amount : 0 };
+    });
+    // Once accepted, the tax the server kept with the yes, whenever that is what brings these lines to the total
+    var kept = (d.status === 'accepted' || d.status === 'converted') && rows.length
+      && rows.reduce(function (n, t) { return n + toCents(t.amount); }, sub) === toCents(d.total);
+    var all = kept ? rows.map(function (t) { return { label: t.label, rate: t.rate, cents: toCents(t.amount) }; })
+      // Else worked out as the total is. A row's own name only with its own rate: the combined rate has the quote's
+      : taxRates(d).map(function (rate, i) { return { label: rows[i] && rows[i].rate === rate ? rows[i].label : null, rate: rate, cents: taxCents(sub, rate) }; });
+    return all.filter(function (t) { return t.rate > 0 || t.cents > 0; }).map(function (t, i) {
+      return '<div class="row q' + (i ? '' : ' tax1') + '"><div>' + esc(t.label || d.tax_label || 'Tax') + (t.rate != null ? ' ' + esc(String(t.rate)) + '%' : '') + '</div><div>' + money(t.cents / 100, d) + '</div></div>';
     }).join('');
   }
   // An extra, with what a tick adds to the total as it stands, tax and all: the bar goes up by exactly that
@@ -867,7 +928,7 @@
   function bullets(list) { return '<ul class="plain">' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
   function extra(l, d, canTick) {
     var under = ['Optional', meta(l, d)].filter(Boolean).join(' · ');
-    return '<label class="row"><div><input type="checkbox" data-line="' + esc(l.id) + '"' + (state.ticked[l.id] ? ' checked' : '') + (canTick ? '' : ' disabled') + '><div>' + named(l) + '<div class="d q">' + esc(under) + '</div></div></div><div>' + price(l, d) + '</div></label>';
+    return '<label class="row"><div><input type="checkbox" id="add-' + esc(l.id) + '" data-line="' + esc(l.id) + '"' + (state.ticked[l.id] ? ' checked' : '') + (canTick ? '' : ' disabled') + '><div>' + named(l) + '<div class="d q">' + esc(under) + '</div></div></div><div>' + price(l, d) + '</div></label>';
   }
 
   // @quote-total begin
@@ -981,13 +1042,8 @@
     page.querySelectorAll('[data-line]').forEach(function (box) {
       box.addEventListener('change', function () {
         state.ticked[box.getAttribute('data-line')] = box.checked;
-        var d = state.doc, lines = linesOf(d, state.option);
-        if ((d.options || []).length > 1) return again(box.id);
-        page.querySelectorAll('[data-total]').forEach(function (el) { var said = money(quoteTotal(d, lines), d), large = el.getAttribute('data-total') === 'large';
-          el.textContent = said;
-          // A longer amount is printed smaller, as when it is first drawn
-          if (large) { el.className = said.length > 7 ? 'amt long' : 'amt'; el.style.setProperty('--n', said.length); }
-        });
+        // Drawn again: the tax is a line of its own, and changes with it
+        again(box.id);
       });
     });
     page.querySelectorAll('[data-copy]').forEach(function (btn) {
@@ -1084,10 +1140,13 @@
         if (r.ok) {
           d.status = 'accepted'; d.accepted_at = r.body.accepted_at || new Date().toISOString(); d.signed_by = name;
           d.accepted_option_id = option; d.accepted_optional_item_ids = ids; d.total = r.body.total != null ? r.body.total : d.total;
+          state.toBook = r.body.to_book === true;
           picked();
           page.style.minHeight = '';
           render();
           window.scrollTo({ top: 0, behavior: 'smooth' });
+          var heard = document.getElementById('heard');
+          if (heard) heard.textContent = 'Thank you. Your quote was accepted.';
           return;
         }
         var code = r.body.error || '';
@@ -1187,6 +1246,11 @@
     try { return new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-CA', { style: 'currency', currency: currency }).format(Number(n) || 0); }
     catch (e) { return '$' + (Number(n) || 0).toFixed(2); }
   }
+  // It was changed since it was sent: the PDF's own words (lib/invoiceChange.ts → changedLine)
+  function changedLine(c) {
+    return 'Updated ' + day(c.on) + '.' + (!isDay(c.was) ? '' : ' This replaces the invoice sent ' + (c.was === c.on ? 'earlier that day' : day(c.was)) + '.');
+  }
+  function isDay(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || ''); }
   // "December 28", with the year when it is another one
   function dayAndYear(v) {
     var said = day(v), year = ', ' + new Date().getFullYear();
